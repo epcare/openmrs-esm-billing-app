@@ -98,7 +98,8 @@ test.describe('Bill refund workflow', () => {
       const totalAmount = await invoicePage.getTotalAmount();
       refundAmount = extractNumericValue(totalAmount);
 
-      await page.getByRole('button', { name: /request refund/i }).click();
+      await invoicePage.openActionsMenu();
+      await invoicePage.requestRefundButton().click();
       await refundModal.submitRefund(refundAmount, refundReason);
       await waitForSuccessNotification(page, /refund request submitted/i);
     });

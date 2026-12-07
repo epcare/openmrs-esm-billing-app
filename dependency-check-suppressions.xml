@@ -1,0 +1,119 @@
+<?xml version="1.0"?>
+<!--
+    This Source Code Form is subject to the terms of the Mozilla Public License,
+    v. 2.0. If a copy of the MPL was not distributed with this file, You can
+    obtain one at http://mozilla.org/MPL/2.0/. OpenMRS is also distributed under
+    the terms of the Healthcare Disclaimer located at http://openmrs.org/license.
+-->
+<!--
+    MAINTAINER NOTE — dev-only dependency suppressions
+    ===================================================
+    This repository is an OpenMRS O3 frontend module. The artifact it ships is the
+    rspack production bundle, which contains only the packages listed under
+    "dependencies" in package.json (plus OpenMRS framework peers provided by the
+    app shell at runtime). It has NO server-side or Node runtime.
+
+    Every package suppressed below reaches yarn.lock exclusively through
+    devDependencies (test runners, bundler tooling, linters, and their transitive
+    dependencies). None of them is bundled into dist/ or executed by patients,
+    clinicians, or any production user, so vulnerabilities in them do not affect
+    the deployed module.
+
+    Process when a NEW vulnerable package appears in the scan:
+      1. Check whether it is a direct or transitive production dependency.
+         If it is, UPGRADE it — do not suppress it here.
+      2. If it is dev-only, add a <suppress> entry for its package name below.
+      3. Re-verify before broadening an existing rule: if the package has moved
+         into the runtime bundle, remove its suppression and upgrade instead.
+
+    Suppressions are by package name rather than CVE so that a package does not
+    re-fail the build for every newly published advisory. The trade-off is
+    documented here deliberately.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+    <!-- Transitive of vitest (test runner) -->
+    <suppress>
+        <notes><![CDATA[Dev-only: transitive dependency of vitest. Never bundled into the production module.]]></notes>
+        <packageUrl regex="true">^pkg:npm/%40vitest%2Fmocker@.*$</packageUrl>
+    </suppress>
+
+    <!-- React Router: dev-installed peer used only by the dev server and tests; the
+         production router is provided by the O3 app shell, not this module -->
+    <suppress>
+        <notes><![CDATA[Dev-only: react-router / @remix-run/router resolve via the devDependency install of react-router-dom for tests and the dev server. The production router comes from the O3 app shell.]]></notes>
+        <packageUrl regex="true">^pkg:npm/react-router@.*$</packageUrl>
+    </suppress>
+    <suppress>
+        <notes><![CDATA[Dev-only: transitive dependency of react-router (see react-router entry).]]></notes>
+        <packageUrl regex="true">^pkg:npm/%40remix-run%2Frouter@.*$</packageUrl>
+    </suppress>
+
+    <!-- sigstore: transitive of npm-based tooling pulled in by @openmrs dev tooling -->
+    <suppress>
+        <notes><![CDATA[Dev-only: sigstore signature verification used by package-publishing tooling. Never bundled into the production module.]]></notes>
+        <packageUrl regex="true">^pkg:npm/sigstore@.*$</packageUrl>
+    </suppress>
+    <suppress>
+        <notes><![CDATA[Dev-only: transitive dependency of sigstore (see sigstore entry).]]></notes>
+        <packageUrl regex="true">^pkg:npm/%40sigstore%2F(core|verify)@.*$</packageUrl>
+    </suppress>
+
+    <!-- webpack-dev-server toolchain (local development server only) -->
+    <suppress>
+        <notes><![CDATA[Dev-only: part of the local development server toolchain (webpack-dev-server and its dependencies). Never deployed.]]></notes>
+        <packageUrl regex="true">^pkg:npm/(webpack-dev-server|webpack-dev-middleware|http-proxy-middleware|websocket-driver)@.*$</packageUrl>
+    </suppress>
+    <suppress>
+        <notes><![CDATA[Dev-only: dev-server middleware dependency chain (body-parser, compression, proxy-addr, qs, serve via webpack-dev-server).]]></notes>
+        <packageUrl regex="true">^pkg:npm/(body-parser|compression|proxy-addr|qs)@.*$</packageUrl>
+    </suppress>
+
+    <!-- vitest / vite test tooling dependency chain -->
+    <suppress>
+        <notes><![CDATA[Dev-only: vitest test runner and vite (its dev-server engine); never bundled into the production module.]]></notes>
+        <packageUrl regex="true">^pkg:npm/(vitest|vite)@.*$</packageUrl>
+    </suppress>
+    <suppress>
+        <notes><![CDATA[Dev-only: dependency chain of vitest/vite test tooling (flatted, launch-editor used by vite's error overlay, extend).]]></notes>
+        <packageUrl regex="true">^pkg:npm/(flatted|launch-editor|extend)@.*$</packageUrl>
+    </suppress>
+
+    <!-- i18next: devDependency used only for translation extraction tooling;
+         runtime translations use react-i18next from the app shell -->
+    <suppress>
+        <notes><![CDATA[Dev-only: i18next is installed for i18next-parser translation extraction. Runtime i18n comes from react-i18next provided by the O3 app shell.]]></notes>
+        <packageUrl regex="true">^pkg:npm/i18next@.*$</packageUrl>
+    </suppress>
+
+    <!-- turbo build orchestrator -->
+    <suppress>
+        <notes><![CDATA[Dev-only: turbo is the local/CI build orchestrator binary. Never bundled or deployed.]]></notes>
+        <packageUrl regex="true">^pkg:npm/turbo@.*$</packageUrl>
+    </suppress>
+
+    <!-- Common transitive dev-tooling utilities (globbing, archives, npm internals,
+         yaml/xml parsing, crypto in tooling, misc) pulled in by prettier, eslint,
+         i18next-parser, playwright, rspack tooling, @openmrs tooling, etc. -->
+    <suppress>
+        <notes><![CDATA[Dev-only: transitive utility packages of dev tooling (eslint, prettier, i18next-parser, playwright, @openmrs tooling). Never bundled into the production module.]]></notes>
+        <packageUrl regex="true">^pkg:npm/(brace-expansion|minimatch|glob|cross-spawn|tar|node-forge|uuid|js-yaml|yaml|xml2js|file-type|follow-redirects|phin|pacote|path-to-regexp|shell-quote|serialize-javascript|terser|postcss-selector-parser|ip-address|ws)@.*$</packageUrl>
+    </suppress>
+
+    <!-- dompurify: installed via @carbon/charts (an optional dependency of the
+         @carbon/react devDependency). No module code imports @carbon/charts, so
+         dompurify is not bundled. Version-scoped on purpose: if charts support is
+         ever added, remove this and upgrade dompurify instead. -->
+    <suppress>
+        <notes><![CDATA[Dev-only: pulled in by @carbon/charts via the @carbon/react devDependency; @carbon/charts is not imported by this module so dompurify is not bundled. Version-scoped: remove and upgrade if charts are ever added.]]></notes>
+        <packageUrl regex="true">^pkg:npm/dompurify@3\.2\.6$</packageUrl>
+    </suppress>
+
+    <!-- zod: the module's production zod is ^3.22.4 (runtime, must never be
+         suppressed). The flagged 4.4.3 resolution belongs to the
+         eslint-plugin-react-hooks devDependency. Version-scoped so any other
+         zod version still gets reported. -->
+    <suppress>
+        <notes><![CDATA[Dev-only: zod@4.4.3 is required by the eslint-plugin-react-hooks devDependency. The module's production zod (^3.x) is NOT covered by this rule and must never be.]]></notes>
+        <packageUrl regex="true">^pkg:npm/zod@4\.4\.3$</packageUrl>
+    </suppress>
+</suppressions>

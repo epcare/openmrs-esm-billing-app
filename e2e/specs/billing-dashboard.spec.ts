@@ -260,6 +260,7 @@ test.describe('Billing Dashboard workflow', () => {
     });
 
     await test.step('Then I click on the Add items to bill button', async () => {
+      await invoicePage.openActionsMenu();
       await invoicePage.addItemsToBillButton().click();
       await expect(billingFormPage.saveButton()).toBeVisible();
     });

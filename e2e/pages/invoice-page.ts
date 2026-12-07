@@ -13,10 +13,19 @@ export class InvoicePage {
   readonly printReceiptButton = () => this.page.getByRole('button', { name: /print receipt/i });
   readonly invoiceTable = () => this.page.getByRole('table').first();
   readonly discardButton = () => this.page.getByRole('button', { name: /discard/i });
-  // A pending bill shows "Finalize bill" both in the action bar and in the payments empty
-  // state. Scope to the first (action bar) so the locator stays unambiguous.
+  // All bill actions live in a single "Actions" dropdown (Carbon MenuButton). The menu items
+  // render into a portal only once the menu is open, so call openActionsMenu() before using
+  // any of the menu item locators below. The patient header also renders a ghost "Actions"
+  // overflow menu, so scope to the invoice menu's primary button to avoid a strict-mode clash.
+  readonly actionsMenuButton = () =>
+    this.page.getByRole('button', { name: /^actions$/i }).and(this.page.locator('button.cds--btn--primary'));
+  readonly actionsMenuItem = (name: RegExp) => this.page.getByRole('menuitem', { name });
+  readonly addItemsToBillButton = () => this.actionsMenuItem(/^add items to bill$/i);
+  readonly requestRefundButton = () => this.actionsMenuItem(/^request refund/i);
+  // A pending bill shows "Finalize bill" both in the Actions menu and as a plain button in the
+  // payments empty state; the menu item only exists while the menu is open, so this targets the
+  // payments empty-state button without extra scoping.
   readonly finalizeBillButton = () => this.page.getByRole('button', { name: /^finalize bill$/i }).first();
-  readonly addItemsToBillButton = () => this.page.getByRole('button', { name: /add items to bill/i });
   readonly finalizeBillModal = () => this.page.getByRole('dialog', { name: /finalize bill/i });
   readonly confirmFinalizeButton = () => this.page.getByRole('button', { name: /^finalize$/i });
   readonly cancelFinalizeButton = () => this.finalizeBillModal().getByRole('button', { name: /cancel/i });
@@ -104,6 +113,11 @@ export class InvoicePage {
       });
     }
     return items;
+  }
+
+  async openActionsMenu() {
+    await this.actionsMenuButton().click();
+    await this.actionsMenuItem(/./).first().waitFor({ state: 'visible' });
   }
 
   async clickPrintBill() {
