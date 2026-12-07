@@ -37,7 +37,7 @@ export const convertToCurrency = (amountToConvert: number, currencyType?: string
   const formatter = new Intl.NumberFormat(locale, {
     style: 'currency',
     currency: currencyType,
-    minimumFractionDigits: 0,
+    minimumFractionDigits: 2,
   });
 
   let formattedAmount = formatter.format(Math.abs(amountToConvert));

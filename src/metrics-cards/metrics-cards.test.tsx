@@ -69,10 +69,10 @@ describe('MetricsCards', () => {
     });
     renderMetricsCards();
     expect(screen.getByText(/Cumulative bills/i)).toBeInTheDocument();
-    expect(screen.getByText('KES 1,246')).toBeInTheDocument();
+    expect(screen.getByText('KES 1,246.00')).toBeInTheDocument();
     expect(screen.getByText(/Pending bills/i)).toBeInTheDocument();
-    expect(screen.getByText('KES 66')).toBeInTheDocument();
+    expect(screen.getByText('KES 66.00')).toBeInTheDocument();
     expect(screen.getByText(/Paid bills/i)).toBeInTheDocument();
-    expect(screen.getByText('KES 1,164')).toBeInTheDocument();
+    expect(screen.getByText('KES 1,164.00')).toBeInTheDocument();
   });
 });

@@ -518,7 +518,7 @@ describe('mapBillProperties', () => {
 describe('usePaginatedBills', () => {
   const customRepresentation =
     '(id,uuid,dateCreated,status,receiptNumber,patient:(uuid,display),lineItems:(uuid,item,billableService,voided))';
-  const baseUrl = `${apiBasePath}bill?v=custom:${customRepresentation}&pageSize=10`;
+  const baseUrl = `${apiBasePath}bill?q=all&v=custom:${customRepresentation}&pageSize=10`;
   const startDate = new Date(2026, 0, 15, 10, 30);
   const endDate = new Date(2026, 0, 20, 10, 30);
   // Day boundaries are literal; only the UTC offset comes from the machine
