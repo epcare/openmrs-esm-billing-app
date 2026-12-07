@@ -1,8 +1,8 @@
 name: OWASP Dependency Check
 
+# Manual only: NVD_API_KEY is not configured in this organization, so the
+# check would fail on every push. Run it by hand once secrets are set up.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
