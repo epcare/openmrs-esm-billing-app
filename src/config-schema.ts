@@ -95,6 +95,28 @@ export const configSchema = {
     _description: 'The default page size',
     _default: 10,
   },
+  billingLink: {
+    privilege: {
+      _type: Type.String,
+      _default: '',
+      _description:
+        'Privilege required for a user to see the Billing link in the left navigation. Leave empty to show the link to all users.',
+    },
+  },
+  billableServicesManagement: {
+    privilege: {
+      _type: Type.String,
+      _default: '',
+      _description:
+        'Privilege required for a user to access the Billable Services management page. Leave empty to allow all users.',
+    },
+  },
+  billingEpisodeMode: {
+    _type: Type.String,
+    _default: 'visit',
+    _description:
+      "Defines a billing episode. In 'visit' mode (the default), the active visit is the billing episode: new items are appended to the visit's existing pending bill instead of creating a new one, so a visit produces a single invoice. Set to 'none' to keep creating a new bill for every submission.",
+  },
 };
 
 /**
@@ -135,4 +157,11 @@ export interface BillingConfig {
   };
   defaultCurrency: string;
   pageSize: number;
+  billingLink: {
+    privilege: string;
+  };
+  billableServicesManagement: {
+    privilege: string;
+  };
+  billingEpisodeMode: 'visit' | 'none';
 }

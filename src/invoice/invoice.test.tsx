@@ -21,7 +21,7 @@ import {
   RefundStatus,
   type MappedBill,
 } from '../types';
-import { useBill } from '../billing.resource';
+import { useBill, useVisitBills, useVisitDetails } from '../billing.resource';
 import { usePaymentModes } from './payments/payment.resource';
 import Invoice from './invoice.component';
 
@@ -31,9 +31,12 @@ const mockUsePatient = vi.mocked(usePatient);
 const mockUsePaymentModes = vi.mocked(usePaymentModes);
 const mockUseReactToPrint = vi.mocked(useReactToPrint);
 const mockShowModal = vi.mocked(showModal);
+const mockUseVisitDetails = vi.mocked(useVisitDetails);
+const mockUseVisitBills = vi.mocked(useVisitBills);
 
 vi.mock('../helpers/functions', () => ({
   convertToCurrency: vi.fn((amount) => `USD ${amount}`),
+  getGender: vi.fn((gender) => gender),
 }));
 
 window.i18next = {
@@ -45,7 +48,7 @@ vi.mock('./printable-invoice/print-receipt.component', () => ({
 }));
 
 vi.mock('./printable-invoice/printable-invoice.component', () => ({
-  default: () => <div data-testid="mock-printable-invoice">Printable Invoice Mock</div>,
+  default: vi.fn(() => <div data-testid="mock-printable-invoice">Printable Invoice Mock</div>),
 }));
 
 vi.mock('./payments/payment.resource', () => ({
@@ -55,23 +58,27 @@ vi.mock('./payments/payment.resource', () => ({
 
 vi.mock('../billing.resource', () => ({
   useBill: vi.fn(),
+  useFacilityName: vi.fn().mockReturnValue({
+    facility: 'Kagadi Hospital',
+    isLoadingFacility: false,
+    isError: null,
+  }),
+  useBills: vi.fn().mockReturnValue({
+    bills: [],
+    error: null,
+    isLoading: false,
+    isValidating: false,
+    mutate: vi.fn(),
+  }),
+  useVisitDetails: vi.fn().mockReturnValue({ visit: null, error: null, isLoading: false }),
   useDefaultFacility: vi.fn().mockReturnValue({
-    data: {
-      uuid: '54065383-b4d4-42d2-af4d-d250a1fd2590',
-      display: 'MTRH',
-      links: [],
-    },
+    data: { uuid: 'facility-uuid', display: 'Kagadi Hospital', links: [] },
     isLoading: false,
   }),
-  useFacilityName: vi.fn().mockReturnValue({
-    facility: 'MTRH',
-    isLoadingFacility: false,
-  }),
-  useStockItems: vi.fn().mockReturnValue({
-    stockItems: [],
-    isLoadingItem: false,
-    isValidating: false,
+  useVisitBills: vi.fn().mockReturnValue({
+    bills: [],
     error: null,
+    isLoading: false,
     mutate: vi.fn(),
   }),
 }));
@@ -91,15 +98,14 @@ vi.mock('react-router-dom', () => ({
   }),
 }));
 
-vi.mock('react-i18next', () => ({
-  useTranslation: vi.fn().mockReturnValue({
-    t: vi.fn((key, defaultValue) => defaultValue ?? key),
-  }),
-}));
-
 vi.mock('react-to-print', () => ({
   useReactToPrint: vi.fn(),
 }));
+
+// All bill actions live in a single "Actions" dropdown; open it before asserting on menu items.
+const openActionsMenu = async (user: any) => {
+  await user.click(screen.getByRole('button', { name: /^actions$/i }));
+};
 
 describe('Invoice', () => {
   const defaultBillData: MappedBill = {
@@ -148,6 +154,10 @@ describe('Invoice', () => {
 
     mockUsePaymentModes.mockReturnValue({
       paymentModes: [
+        { uuid: 'cash-uuid', name: 'Cash', description: 'Cash Method', retired: false },
+        { uuid: 'mpesa-uuid', name: 'MPESA', description: 'MPESA Method', retired: false },
+      ],
+      paymentModesWithoutWaiver: [
         { uuid: 'cash-uuid', name: 'Cash', description: 'Cash Method', retired: false },
         { uuid: 'mpesa-uuid', name: 'MPESA', description: 'MPESA Method', retired: false },
       ],
@@ -245,8 +255,10 @@ describe('Invoice', () => {
       mutate: vi.fn(),
     });
 
+    const user = userEvent.setup();
     render(<Invoice />);
     await waitForLoadingToFinish();
+    await openActionsMenu(user);
 
     expect(screen.getByTestId('mock-print-receipt')).toBeInTheDocument();
   });
@@ -264,8 +276,10 @@ describe('Invoice', () => {
       mutate: vi.fn(),
     });
 
+    const user = userEvent.setup();
     render(<Invoice />);
     await waitForLoadingToFinish();
+    await openActionsMenu(user);
 
     expect(screen.getByTestId('mock-print-receipt')).toBeInTheDocument();
   });
@@ -283,21 +297,22 @@ describe('Invoice', () => {
     mockUseReactToPrint.mockReturnValue(handlePrintMock);
 
     render(<Invoice />);
+    await openActionsMenu(user);
 
-    const printButton = screen.getByRole('button', { name: /print bill/i });
-    await user.click(printButton);
+    await user.click(screen.getByRole('menuitem', { name: /print bill/i }));
 
     await waitFor(() => {
       expect(handlePrintMock).toHaveBeenCalled();
     });
   });
 
-  it('should disable print button while printing', async () => {
+  it('should enable the print action when not printing', async () => {
+    const user = userEvent.setup();
     render(<Invoice />);
     await waitForLoadingToFinish();
+    await openActionsMenu(user);
 
-    const printButton = screen.getByRole('button', { name: /print bill/i });
-    expect(printButton).toBeEnabled();
+    expect(screen.getByRole('menuitem', { name: /print bill/i })).toBeEnabled();
   });
 
   it('should render patient header when patient data is available', async () => {
@@ -466,29 +481,12 @@ describe('Invoice', () => {
     expect(screen.queryByTestId('mock-printable-invoice')).not.toBeInTheDocument();
   });
 
-  it.skip('should render PrintableInvoice when both bill and patient exist', async () => {
-    mockUsePatient.mockReturnValue({
-      patient: mockPatient as any,
-      isLoading: false,
-      error: null,
-      patientUuid: 'patientUuid',
-    });
-    mockUseBill.mockReturnValue({
-      bill: defaultBillData,
-      isLoading: false,
-      error: null,
-      isValidating: false,
-      mutate: vi.fn(),
-    });
-
+  it('should render PrintableInvoice when both bill and patient exist', async () => {
     render(<Invoice />);
     await waitForLoadingToFinish();
 
     // PrintableInvoice should be rendered with both bill and patient
-    // Check that the printContainer exists (it wraps the PrintableInvoice component)
-    const printContainer =
-      document.querySelector('.printContainer') || document.querySelector('[class*="printContainer"]');
-    expect(printContainer).toBeInTheDocument();
+    expect(screen.getByTestId('mock-printable-invoice')).toBeInTheDocument();
   });
 
   it('should pass correct props to InvoiceTable', async () => {
@@ -531,8 +529,10 @@ describe('Invoice', () => {
       mutate: vi.fn(),
     });
 
+    const user = userEvent.setup();
     render(<Invoice />);
     await waitForLoadingToFinish();
+    await openActionsMenu(user);
 
     expect(screen.getByTestId('mock-print-receipt')).toBeInTheDocument();
   });
@@ -569,7 +569,9 @@ describe('Invoice', () => {
     render(<Invoice />);
     await waitForLoadingToFinish();
 
-    expect(screen.getByRole('button', { name: /add items to bill/i })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await openActionsMenu(user);
+    expect(screen.getByRole('menuitem', { name: /add items to bill/i })).toBeInTheDocument();
   });
 
   it('should not show "Add items to bill" button for PAID bills', async () => {
@@ -585,17 +587,24 @@ describe('Invoice', () => {
       mutate: vi.fn(),
     });
 
+    const user = userEvent.setup();
     render(<Invoice />);
     await waitForLoadingToFinish();
+    await openActionsMenu(user);
 
-    expect(screen.queryByRole('button', { name: /add items to bill/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /add items to bill/i })).not.toBeInTheDocument();
   });
 
   it('should show "Finalize bill" button for PENDING bills', async () => {
     render(<Invoice />);
     await waitForLoadingToFinish();
 
-    expect(screen.getByRole('button', { name: /finalize bill/i })).toBeInTheDocument();
+    // A pending bill surfaces "Finalize bill" in the Actions menu and in the payments
+    // empty state.
+    const user = userEvent.setup();
+    await openActionsMenu(user);
+    expect(screen.getByRole('menuitem', { name: /finalize bill/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /finalize bill/i })).toHaveLength(1);
   });
 
   it('should not show "Finalize bill" button for POSTED bills', async () => {
@@ -643,25 +652,34 @@ describe('Invoice', () => {
     render(<Invoice />);
     await waitForLoadingToFinish();
 
-    await user.click(screen.getByRole('button', { name: /finalize bill/i }));
+    // Use the Actions menu's "Finalize bill" item (the payments empty state renders its
+    // own button); both open the same confirmation modal.
+    await openActionsMenu(user);
+    await user.click(screen.getByRole('menuitem', { name: /finalize bill/i }));
 
     expect(mockShowModal).toHaveBeenCalledWith('finalize-bill-confirmation-modal', {
       bill: defaultBillData,
-      onMutate: mockMutate,
+      // onMutate now revalidates both the bill and the pending-bills caches
+      onMutate: expect.any(Function),
       closeModal: expect.any(Function),
     });
   });
 
   describe('discount entry points', () => {
-    it('renders the "Request discount" button when bill is eligible', async () => {
+    it('renders the "Request discount" action when bill is eligible', async () => {
+      const user = userEvent.setup();
       render(<Invoice />);
-      expect(await screen.findByRole('button', { name: /request discount/i })).toBeInTheDocument();
+      await waitForLoadingToFinish();
+      await openActionsMenu(user);
+      expect(screen.getByRole('menuitem', { name: /request discount/i })).toBeInTheDocument();
     });
 
     it('opens the request-discount modal on click', async () => {
       const user = userEvent.setup();
       render(<Invoice />);
-      await user.click(await screen.findByRole('button', { name: /request discount/i }));
+      await waitForLoadingToFinish();
+      await openActionsMenu(user);
+      await user.click(screen.getByRole('menuitem', { name: /request discount/i }));
       expect(mockShowModal).toHaveBeenCalledWith('request-discount-modal', expect.any(Object));
     });
 
@@ -718,7 +736,9 @@ describe('Invoice', () => {
       });
       const user = userEvent.setup();
       render(<Invoice />);
-      await user.click(await screen.findByRole('button', { name: /request discount/i }));
+      await waitForLoadingToFinish();
+      await openActionsMenu(user);
+      await user.click(screen.getByRole('menuitem', { name: /request discount/i }));
       const [, props] = mockShowModal.mock.calls.at(-1)!;
       (props as { onMutate: () => void }).onMutate();
       expect(mockMutate).toHaveBeenCalled();
@@ -780,8 +800,8 @@ describe('Invoice', () => {
 
   describe('discount eligibility — cross-blocking between bill-level and line-level', () => {
     it.each([BillDiscountStatus.PENDING, BillDiscountStatus.APPROVED, BillDiscountStatus.REJECTED])(
-      'disables the bill-level "Request discount" button when a %s line-item discount exists',
-      (discountStatus) => {
+      'disables the bill-level "Request discount" action when a %s line-item discount exists',
+      async (discountStatus) => {
         mockUseBill.mockReturnValue({
           bill: { ...defaultBillData, discounts: [makeDiscount({ lineItemUuid: 'item-1', status: discountStatus })] },
           isLoading: false,
@@ -789,8 +809,11 @@ describe('Invoice', () => {
           isValidating: false,
           mutate: vi.fn(),
         });
+        const user = userEvent.setup();
         render(<Invoice />);
-        expect(screen.getByRole('button', { name: /request discount/i })).toBeDisabled();
+        await waitForLoadingToFinish();
+        await openActionsMenu(user);
+        expect(screen.getByRole('menuitem', { name: /request discount/i })).toHaveAttribute('aria-disabled', 'true');
       },
     );
 
@@ -831,12 +854,15 @@ describe('Invoice', () => {
       });
     });
 
-    it('shows "Request refund" button for PAID bills with no active refund', async () => {
+    it('shows "Request refund" action for PAID bills with no active refund', async () => {
+      const user = userEvent.setup();
       render(<Invoice />);
-      expect(await screen.findByRole('button', { name: /request refund/i })).toBeInTheDocument();
+      await waitForLoadingToFinish();
+      await openActionsMenu(user);
+      expect(screen.getByRole('menuitem', { name: /^Request refund$/i })).toBeInTheDocument();
     });
 
-    it('hides "Request refund" button when bill is in REFUND_REQUESTED status', async () => {
+    it('hides "Request refund" action when bill is in REFUND_REQUESTED status', async () => {
       mockUseBill.mockReturnValue({
         bill: { ...paidBill, status: BillStatus.REFUND_REQUESTED },
         isLoading: false,
@@ -844,9 +870,11 @@ describe('Invoice', () => {
         isValidating: false,
         mutate: vi.fn(),
       });
+      const user = userEvent.setup();
       render(<Invoice />);
       await waitForLoadingToFinish();
-      expect(screen.queryByRole('button', { name: /request refund/i })).not.toBeInTheDocument();
+      await openActionsMenu(user);
+      expect(screen.queryByRole('menuitem', { name: /request refund/i })).not.toBeInTheDocument();
     });
 
     const billWithActiveLineRefund: MappedBill = {
@@ -870,7 +898,7 @@ describe('Invoice', () => {
       ],
     };
 
-    it('disables "Request refund" button when an active line-item refund is in progress', async () => {
+    it('disables "Request refund" action when an active line-item refund is in progress', async () => {
       mockUseBill.mockReturnValue({
         bill: billWithActiveLineRefund,
         isLoading: false,
@@ -878,14 +906,14 @@ describe('Invoice', () => {
         isValidating: false,
         mutate: vi.fn(),
       });
+      const user = userEvent.setup();
       render(<Invoice />);
       await waitForLoadingToFinish();
-      expect(
-        screen.getByRole('button', { name: /a refund is already in progress for one or more line items/i }),
-      ).toBeDisabled();
+      await openActionsMenu(user);
+      expect(screen.getByRole('menuitem', { name: /request refund/i })).toHaveAttribute('aria-disabled', 'true');
     });
 
-    it('shows a tooltip explaining why "Request refund" is disabled when a line-item refund is in progress', async () => {
+    it('indicates in the "Request refund" label why it is disabled during a line-item refund', async () => {
       mockUseBill.mockReturnValue({
         bill: billWithActiveLineRefund,
         isLoading: false,
@@ -893,9 +921,11 @@ describe('Invoice', () => {
         isValidating: false,
         mutate: vi.fn(),
       });
+      const user = userEvent.setup();
       render(<Invoice />);
       await waitForLoadingToFinish();
-      expect(screen.getByText(/a refund is already in progress for one or more line items/i)).toBeInTheDocument();
+      await openActionsMenu(user);
+      expect(screen.getByRole('menuitem', { name: /refund in progress/i })).toBeInTheDocument();
     });
 
     it('passes remainingRefundable that deducts COMPLETED refunds when opening the request-refund modal', async () => {
@@ -923,7 +953,9 @@ describe('Invoice', () => {
       });
       const user = userEvent.setup();
       render(<Invoice />);
-      await user.click(await screen.findByRole('button', { name: /request refund/i }));
+      await waitForLoadingToFinish();
+      await openActionsMenu(user);
+      await user.click(screen.getByRole('menuitem', { name: /^Request refund$/i }));
       expect(mockShowModal).toHaveBeenCalledWith(
         'request-refund-modal',
         expect.objectContaining({ remainingRefundable: 700 }),
@@ -946,14 +978,57 @@ describe('Invoice', () => {
     const user = userEvent.setup();
     render(<Invoice />);
     await waitForLoadingToFinish();
+    await openActionsMenu(user);
 
-    const addItemsButton = screen.getByRole('button', { name: /add items to bill/i });
-    await user.click(addItemsButton);
+    await user.click(screen.getByRole('menuitem', { name: /add items to bill/i }));
 
     expect(mockLaunchWorkspace2).toHaveBeenCalledWith('billing-form-workspace', {
       patientUuid: 'patientUuid',
       billUuid: 'test-uuid',
-      onMutate: mockMutate,
+      onMutate: expect.any(Function),
+    });
+  });
+
+  describe('Print invoice (visit-level)', () => {
+    const billWithVisit = {
+      ...defaultBillData,
+      uuid: 'visit-bill-uuid',
+      visitUuid: 'visit-1',
+    };
+
+    it('renders the "Print invoice" button when the bill belongs to a visit', async () => {
+      mockUseBill.mockReturnValue({
+        bill: billWithVisit as any,
+        error: null,
+        isLoading: false,
+        isValidating: false,
+        mutate: vi.fn(),
+      });
+      mockUseVisitDetails.mockReturnValue({
+        visit: { uuid: 'visit-1', visitId: 46821, startDatetime: '2026-12-01T08:00:00.000Z' },
+        error: null,
+        isLoading: false,
+      });
+      mockUseVisitBills.mockReturnValue({
+        bills: [billWithVisit as any],
+        error: null,
+        isLoading: false,
+        mutate: vi.fn(),
+      });
+
+      const user = userEvent.setup();
+      render(<Invoice />);
+      await waitForLoadingToFinish();
+      await openActionsMenu(user);
+      expect(screen.getByRole('menuitem', { name: /print invoice/i })).toBeInTheDocument();
+    });
+
+    it('hides the "Print invoice" action when the bill has no visit', async () => {
+      const user = userEvent.setup();
+      render(<Invoice />);
+      await waitForLoadingToFinish();
+      await openActionsMenu(user);
+      expect(screen.queryByRole('menuitem', { name: /print invoice/i })).not.toBeInTheDocument();
     });
   });
 });

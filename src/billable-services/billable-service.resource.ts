@@ -1,7 +1,15 @@
 import useSWR, { mutate } from 'swr';
-import { type OpenmrsResource, openmrsFetch, restBaseUrl, useOpenmrsFetchAll, useConfig } from '@openmrs/esm-framework';
+import {
+  type FetchResponse,
+  type OpenmrsResource,
+  openmrsFetch,
+  restBaseUrl,
+  useOpenmrsFetchAll,
+  useConfig,
+} from '@openmrs/esm-framework';
 import { apiBasePath } from '../constants';
 import type {
+  BillableCommodity,
   BillableService,
   ConceptSearchResult,
   CreateBillableServicePayload,
@@ -27,12 +35,10 @@ export const useBillableServices = () => {
 
 export function useServiceTypes() {
   const { serviceTypes } = useConfig<BillingConfig>();
-  const DEFAULT_SERVICE_CONCEPT_UUID = '609afe4f-d539-4dfe-896d-0b9897d0ee4a';
-  const serviceConceptUuid = serviceTypes?.billableService ?? DEFAULT_SERVICE_CONCEPT_UUID;
-
+  const serviceConceptUuid = serviceTypes.billableService;
   const url = `${restBaseUrl}/concept/${serviceConceptUuid}?v=custom:(setMembers:(uuid,display))`;
 
-  const { data, error, isLoading } = useSWR<{ data: { setMembers: Array<{ uuid: string; display: string }> } }, Error>(
+  const { data, error, isLoading } = useSWR<{ data: { setMembers: Array<{ uuid: string; display: string }> } }>(
     url,
     openmrsFetch,
   );
@@ -45,7 +51,6 @@ export function useServiceTypes() {
     serviceTypes: sortedServiceTypes,
     error,
     isLoadingServiceTypes: isLoading,
-    configUuid: serviceConceptUuid,
   };
 }
 
@@ -101,9 +106,6 @@ export const createBillableService = async (payload: CreateBillableServicePayloa
   return response;
 };
 
-// Alias for backwards compatibility with typo
-export const createBillableSerice = createBillableService;
-
 export const updateBillableService = async (uuid: string, payload: UpdateBillableServicePayload) => {
   const url = `${apiBasePath}billableService/${uuid}`;
   const response = await openmrsFetch(url, {
@@ -142,85 +144,68 @@ export const updatePaymentMode = (uuid: string, payload: PaymentModePayload) => 
   });
 };
 
-// Additional functions from original billing-app
+const BILLABLE_COMMODITIES_URL = `${apiBasePath}cashierItemPrice`;
 
-export type CashierItem = {
-  uuid: string;
-  display: string;
-  name: string;
-  price: number;
-  paymentMode: PaymentMode;
-  item: string;
-  billableService: BillableService;
-};
-
-export type ServiceConcept = {
-  uuid: any;
-  concept: {
-    uuid: string;
-    display: string;
-  };
-  conceptName: {
-    uuid: string;
-    display: string;
-  };
-  display: string;
-};
-
-export const createBillableCommodity = (payload: any) => {
-  const url = `${apiBasePath}cashierItemPrice`;
-  return openmrsFetch(url, {
-    method: 'POST',
-    body: payload,
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  });
-};
-
-export function useBillableCommodities() {
-  const apiURL = `${apiBasePath}cashierItemPrice?v=default`;
-
-  const { data, error, isLoading, isValidating, mutate } = useSWR<{ data: { results: Array<CashierItem> } }, Error>(
-    apiURL,
-    openmrsFetch,
-  );
-
-  const filteredCommodities = (data?.data?.results ?? []).filter(
-    (commodity) => commodity.item && commodity.item.trim() !== '',
-  );
+export const useBillableCommodities = () => {
+  const url = `${BILLABLE_COMMODITIES_URL}?v=default`;
+  const { data, error, isLoading, isValidating, mutate } = useOpenmrsFetchAll<BillableCommodity>(url);
 
   return {
-    billableCommodities: filteredCommodities,
+    billableCommodities: (data ?? []).filter((commodity) => commodity.item?.trim()),
     error,
     isLoading,
     isValidating,
     mutate,
   };
-}
+};
 
-export const updateBillableCommodity = (uuid: string, payload: any) => {
-  const url = `${apiBasePath}cashierItemPrice/${uuid}`;
-  return openmrsFetch(url, {
+export const createBillableCommodity = (
+  payload: Omit<BillableCommodity, 'uuid'>,
+): Promise<FetchResponse<BillableCommodity>> =>
+  openmrsFetch<BillableCommodity>(BILLABLE_COMMODITIES_URL, {
     method: 'POST',
-    body: JSON.stringify(payload),
-    headers: {
-      'Content-Type': 'application/json',
-    },
+    body: payload,
+    headers: { 'Content-Type': 'application/json' },
   });
+
+export const deleteBillableCommodity = (uuid: string, reason = 'Rolling back an incomplete multi-price save') =>
+  openmrsFetch(`${BILLABLE_COMMODITIES_URL}/${uuid}?reason=${encodeURIComponent(reason)}`, { method: 'DELETE' });
+
+export const createBillableCommodities = async (payloads: Array<Omit<BillableCommodity, 'uuid'>>) => {
+  const createResults = await Promise.allSettled(payloads.map(createBillableCommodity));
+  const failedCreate = createResults.find((result) => result.status === 'rejected');
+
+  if (!failedCreate) {
+    return createResults.map((result) => (result as PromiseFulfilledResult<FetchResponse<BillableCommodity>>).value);
+  }
+
+  const createdCommodities = createResults
+    .filter(
+      (result): result is PromiseFulfilledResult<FetchResponse<BillableCommodity>> => result.status === 'fulfilled',
+    )
+    .map((result) => result.value.data);
+  const rollbackResults = await Promise.allSettled(
+    createdCommodities.map((commodity) => deleteBillableCommodity(commodity.uuid)),
+  );
+
+  if (rollbackResults.some((result) => result.status === 'rejected')) {
+    throw new Error(
+      'Some commodity prices were saved and could not be rolled back. Refresh the catalog before trying again.',
+      { cause: failedCreate.reason },
+    );
+  }
+
+  throw failedCreate.reason;
 };
 
-export const deleteBillableCommodity = (uuid: string) => {
-  const url = `${apiBasePath}cashierItemPrice/${uuid}`;
-
-  return openmrsFetch(url, {
-    method: 'DELETE',
-    headers: {
-      'Content-Type': 'application/json',
-    },
+export const updateBillableCommodity = (uuid: string, payload: Partial<BillableCommodity>) =>
+  openmrsFetch(`${BILLABLE_COMMODITIES_URL}/${uuid}`, {
+    method: 'POST',
+    body: payload,
+    headers: { 'Content-Type': 'application/json' },
   });
-};
 
+// epcare: delete a billable service from the catalog
 export const deleteBillableService = (uuid: string) => {
   const url = `${apiBasePath}billableService/${uuid}`;
 

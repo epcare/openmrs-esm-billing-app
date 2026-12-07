@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, InlineLoading, Tooltip } from '@carbon/react';
-import { Add, Printer } from '@carbon/react/icons';
+import { InlineLoading, MenuItem, MenuButton } from '@carbon/react';
 import { useParams } from 'react-router-dom';
 import { useReactToPrint } from 'react-to-print';
 import { useTranslation } from 'react-i18next';
@@ -17,12 +16,14 @@ import {
   usePatient,
 } from '@openmrs/esm-framework';
 import { convertToCurrency } from '../helpers';
-import { useBill, useFacilityName } from '../billing.resource';
+import { useBill, useBills, useFacilityName, useVisitBills, useVisitDetails } from '../billing.resource';
 import type { BillingConfig } from '../config-schema';
 import InvoiceTable from './invoice-table.component';
 import Payments from './payments/payments.component';
 import PrintReceipt from './printable-invoice/print-receipt.component';
 import PrintableInvoice from './printable-invoice/printable-invoice.component';
+import PrintablePendingBills from './printable-invoice/printable-pending-bills.component';
+import PrintableVisitInvoice, { visitInvoiceNumber } from './printable-invoice/printable-visit-invoice.component';
 import { BillDiscountStatus, BillStatus, RefundStatus } from '../types';
 import DiscountsTable from '../discounts/discounts-table.component';
 import RefundsTable from '../refunds/refunds-table.component';
@@ -33,15 +34,48 @@ interface InvoiceDetailsProps {
   value: string | number;
 }
 
+/** Styles injected into the print iframe that react-to-print builds. */
+const printPageStyle = `
+  @page {
+    /* Remove the browser's default header (title) and footer (url) */
+    margin: 0;
+  }
+
+  @media print {
+    html,
+    body {
+      display: block !important;
+      background-color: #ffffff !important;
+      /* Tell browsers to print background colors */
+      color-adjust: exact;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+  }
+`;
+
 const Invoice: React.FC = () => {
   const { t } = useTranslation();
   const { facility, isLoadingFacility } = useFacilityName();
   const { billUuid, patientUuid } = useParams();
   const { patient, isLoading: isLoadingPatient } = usePatient(patientUuid);
   const { bill, isLoading: isLoadingBill, error, isValidating, mutate } = useBill(billUuid);
+  const {
+    bills: pendingBills,
+    isLoading: isLoadingPendingBills,
+    mutate: mutatePendingBills,
+  } = useBills(patientUuid, BillStatus.PENDING);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [isPrintingPendingBills, setIsPrintingPendingBills] = useState(false);
+  const [isPrintingVisitInvoice, setIsPrintingVisitInvoice] = useState(false);
   const componentRef = useRef<HTMLDivElement>(null);
+  const pendingBillsComponentRef = useRef<HTMLDivElement>(null);
+  const visitInvoiceComponentRef = useRef<HTMLDivElement>(null);
+  const { visit } = useVisitDetails(bill?.visitUuid);
+  const { bills: visitBills, isLoading: isLoadingVisitBills } = useVisitBills(patientUuid, bill?.visitUuid);
   const onBeforeGetContentResolve = useRef<(() => void) | null>(null);
+  const onBeforeGetPendingBillsResolve = useRef<(() => void) | null>(null);
+  const onBeforeGetVisitInvoiceResolve = useRef<(() => void) | null>(null);
   const { defaultCurrency } = useConfig<BillingConfig>();
 
   const discounts = (bill?.discounts ?? []).filter((d) => !d.voided);
@@ -59,6 +93,11 @@ const Invoice: React.FC = () => {
   const activeBillLevelRefund = activeRefunds.some((r) => !r.lineItemUuid);
   const activeLineRefundUuids = new Set(activeRefunds.flatMap((r) => (r.lineItemUuid ? [r.lineItemUuid] : [])));
   const showRequestRefundButton = !!bill && billStatusRefundEligible && !activeBillLevelRefund;
+
+  const refreshBillData = useCallback(
+    () => Promise.all([mutate(), mutatePendingBills()]),
+    [mutate, mutatePendingBills],
+  );
 
   const handleRequestRefund = () => {
     if (!bill) return;
@@ -83,7 +122,7 @@ const Invoice: React.FC = () => {
         lineItemCount: bill.lineItems?.length ?? 0,
       },
       remainingRefundable: Math.max(0, remainingRefundable),
-      onMutate: () => mutate(),
+      onMutate: () => refreshBillData(),
       closeModal: () => dispose(),
     });
   };
@@ -97,7 +136,7 @@ const Invoice: React.FC = () => {
         receiptNumber: bill!.receiptNumber,
         lineItemCount: bill!.lineItems?.length ?? 0,
       },
-      onMutate: () => mutate(),
+      onMutate: () => refreshBillData(),
       closeModal: () => dispose(),
     });
   };
@@ -105,6 +144,11 @@ const Invoice: React.FC = () => {
   const handleAfterPrint = useCallback(() => {
     onBeforeGetContentResolve.current = null;
     setIsPrinting(false);
+  }, []);
+
+  const handleAfterPrintPendingBills = useCallback(() => {
+    onBeforeGetPendingBillsResolve.current = null;
+    setIsPrintingPendingBills(false);
   }, []);
 
   const handleOnBeforeGetContent = useCallback(() => {
@@ -116,10 +160,19 @@ const Invoice: React.FC = () => {
     });
   }, [bill, patient]);
 
+  const handleOnBeforeGetPendingBillsContent = useCallback(() => {
+    return new Promise<void>((resolve) => {
+      if (patient && pendingBills.length) {
+        setIsPrintingPendingBills(true);
+        onBeforeGetPendingBillsResolve.current = resolve;
+      }
+    });
+  }, [pendingBills, patient]);
+
   const handleFinalizeBill = () => {
     const dispose = showModal('finalize-bill-confirmation-modal', {
       bill,
-      onMutate: mutate,
+      onMutate: refreshBillData,
       closeModal: () => dispose(),
     });
   };
@@ -135,6 +188,7 @@ const Invoice: React.FC = () => {
   const handlePrint = useReactToPrint({
     contentRef: componentRef,
     documentTitle: `Invoice ${bill?.receiptNumber} - ${patient?.name?.[0]?.given?.join(' ')} ${patient?.name?.[0].family}`,
+    pageStyle: printPageStyle,
     onBeforePrint: handleOnBeforeGetContent,
     onAfterPrint: handleAfterPrint,
     preserveAfterPrint: false,
@@ -146,11 +200,68 @@ const Invoice: React.FC = () => {
       }),
   });
 
+  const handlePrintPendingBills = useReactToPrint({
+    contentRef: pendingBillsComponentRef,
+    documentTitle: `Pending invoices - ${patient?.name?.[0]?.given?.join(' ')} ${patient?.name?.[0].family}`,
+    pageStyle: printPageStyle,
+    onBeforePrint: handleOnBeforeGetPendingBillsContent,
+    onAfterPrint: handleAfterPrintPendingBills,
+    preserveAfterPrint: false,
+    onPrintError: (_, error) =>
+      showSnackbar({
+        title: t('errorPrintingPendingInvoices', 'Error printing pending invoices'),
+        kind: 'error',
+        subtitle: error?.message,
+      }),
+  });
+
+  const visitInvoiceTitle = visitInvoiceNumber(visit) || bill?.receiptNumber;
+  const handleOnBeforeGetVisitInvoiceContent = useCallback(() => {
+    return new Promise<void>((resolve) => {
+      if (patient && visitBills.length) {
+        setIsPrintingVisitInvoice(true);
+        onBeforeGetVisitInvoiceResolve.current = resolve;
+      }
+    });
+  }, [visitBills, patient]);
+
+  const handleAfterPrintVisitInvoice = useCallback(() => {
+    onBeforeGetVisitInvoiceResolve.current = null;
+    setIsPrintingVisitInvoice(false);
+  }, []);
+
+  const handlePrintVisitInvoice = useReactToPrint({
+    contentRef: visitInvoiceComponentRef,
+    documentTitle: `Invoice ${visitInvoiceTitle} - ${patient?.name?.[0]?.given?.join(' ')} ${patient?.name?.[0].family}`,
+    pageStyle: printPageStyle,
+    onBeforePrint: handleOnBeforeGetVisitInvoiceContent,
+    onAfterPrint: handleAfterPrintVisitInvoice,
+    preserveAfterPrint: false,
+    onPrintError: (_, error) =>
+      showSnackbar({
+        title: t('errorPrintingVisitInvoice', 'Error printing visit invoice'),
+        kind: 'error',
+        subtitle: error?.message,
+      }),
+  });
+
   useEffect(() => {
     if (isPrinting && onBeforeGetContentResolve.current) {
       onBeforeGetContentResolve.current();
     }
   }, [isPrinting]);
+
+  useEffect(() => {
+    if (isPrintingPendingBills && onBeforeGetPendingBillsResolve.current) {
+      onBeforeGetPendingBillsResolve.current();
+    }
+  }, [isPrintingPendingBills]);
+
+  useEffect(() => {
+    if (isPrintingVisitInvoice && onBeforeGetVisitInvoiceResolve.current) {
+      onBeforeGetVisitInvoiceResolve.current();
+    }
+  }, [isPrintingVisitInvoice]);
 
   // Do not remove this comment. Adds the translation keys for the invoice details
   /**
@@ -161,7 +272,9 @@ const Invoice: React.FC = () => {
    * t('invoiceStatus', 'Invoice status')
    */
   const invoiceDetails: Record<string, string | number | undefined> = {
-    [t('dateBillCreated', 'Date bill created')]: bill?.dateCreated ? bill.dateCreated : '--',
+    [t('dateBillCreated', 'Date bill created')]: bill?.dateCreated
+      ? formatDate(parseDate(bill.dateCreated), { mode: 'wide' })
+      : '--',
     [t('totalAmount', 'Total amount')]: convertToCurrency(bill?.totalAmount, defaultCurrency),
     ...(hasApprovedDiscount
       ? {
@@ -198,6 +311,8 @@ const Invoice: React.FC = () => {
     );
   }
 
+  const isBusyPrinting = isPrinting || isPrintingPendingBills || isPrintingVisitInvoice;
+
   return (
     <div className={styles.invoiceContainer}>
       {patient && patientUuid && <ExtensionSlot name="patient-header-slot" state={{ patient, patientUuid }} />}
@@ -207,55 +322,68 @@ const Invoice: React.FC = () => {
             <InlineLoading status="active" />
           </span>
         )}
-        {showRequestDiscountButton && (
-          <Button kind="tertiary" onClick={handleRequestDiscount} disabled={lineItemDiscountExists}>
-            {t('requestDiscount', 'Request discount')}
-          </Button>
-        )}
-        {showRequestRefundButton &&
-          (activeLineRefundUuids.size > 0 ? (
-            <Tooltip
-              align="bottom"
-              label={t('refundInProgress', 'A refund is already in progress for one or more line items')}>
-              <Button kind="tertiary" onClick={handleRequestRefund} disabled>
-                {t('requestRefund', 'Request refund')}
-              </Button>
-            </Tooltip>
-          ) : (
-            <Button kind="tertiary" onClick={handleRequestRefund}>
-              {t('requestRefund', 'Request refund')}
-            </Button>
-          ))}
-        {bill?.status === BillStatus.PENDING && (
-          <>
-            <Button
-              kind="ghost"
-              renderIcon={Add}
+        <MenuButton label={t('actions', 'Actions')} kind="primary">
+          {bill?.status === BillStatus.PENDING && (
+            <MenuItem
+              label={t('addItemsToBill', 'Add items to bill')}
               onClick={() =>
                 launchWorkspace2('billing-form-workspace', {
                   patientUuid,
                   billUuid: bill.uuid,
-                  onMutate: mutate,
+                  onMutate: refreshBillData,
                 })
-              }>
-              {t('addItemsToBill', 'Add items to bill')}
-            </Button>
-            <Button kind="danger--ghost" onClick={handleDeleteBill}>
-              {t('deleteBill', 'Delete bill')}
-            </Button>
-            <Button kind="primary" onClick={handleFinalizeBill}>
-              {t('finalizeBill', 'Finalize bill')}
-            </Button>
-          </>
-        )}
-        <Button
-          disabled={isPrinting || isLoadingPatient || isLoadingBill || isLoadingFacility}
-          onClick={handlePrint}
-          renderIcon={(props) => <Printer size={24} {...props} />}
-          iconDescription={t('printBill', 'Print bill')}>
-          {t('printBill', 'Print bill')}
-        </Button>
-        {bill && (bill.status === BillStatus.PAID || bill.tenderedAmount > 0) && <PrintReceipt billUuid={bill.uuid} />}
+              }
+            />
+          )}
+          {showRequestDiscountButton && (
+            <MenuItem
+              label={t('requestDiscount', 'Request discount')}
+              disabled={lineItemDiscountExists}
+              onClick={handleRequestDiscount}
+            />
+          )}
+          {showRequestRefundButton && (
+            <MenuItem
+              label={
+                activeLineRefundUuids.size > 0
+                  ? `${t('requestRefund', 'Request refund')} (${t('refundInProgressShort', 'refund in progress')})`
+                  : t('requestRefund', 'Request refund')
+              }
+              disabled={activeLineRefundUuids.size > 0}
+              onClick={handleRequestRefund}
+            />
+          )}
+          {bill?.status === BillStatus.PENDING && (
+            <MenuItem label={t('finalizeBill', 'Finalize bill')} onClick={handleFinalizeBill} />
+          )}
+          {bill?.status === BillStatus.PENDING && (
+            <MenuItem kind="danger" label={t('deleteBill', 'Delete bill')} onClick={handleDeleteBill} />
+          )}
+          <MenuItem
+            label={t('printBill', 'Print bill')}
+            disabled={isBusyPrinting || isLoadingPatient || isLoadingBill || isLoadingFacility}
+            onClick={() => handlePrint()}
+          />
+          {bill?.visitUuid && (
+            <MenuItem
+              label={t('printInvoice', 'Print invoice')}
+              disabled={
+                isBusyPrinting || isLoadingVisitBills || isLoadingPatient || isLoadingFacility || !visitBills.length
+              }
+              onClick={() => handlePrintVisitInvoice()}
+            />
+          )}
+          {pendingBills.length > 1 && (
+            <MenuItem
+              label={t('printAllPendingBills', 'Print all pending bills')}
+              disabled={isBusyPrinting || isLoadingPendingBills || isLoadingPatient || isLoadingFacility}
+              onClick={() => handlePrintPendingBills()}
+            />
+          )}
+          {bill && (bill.status === BillStatus.PAID || bill.tenderedAmount > 0) && (
+            <PrintReceipt billUuid={bill.uuid} />
+          )}
+        </MenuButton>
       </div>
       <div className={styles.detailsContainer}>
         <section className={styles.details}>
@@ -269,14 +397,37 @@ const Invoice: React.FC = () => {
         <InvoiceTable bill={bill} isLoadingBill={isLoadingBill} onMutate={mutate} />
         {bill && <DiscountsTable bill={bill} />}
         {bill && <RefundsTable bill={bill} onMutate={mutate} />}
-        <Payments bill={bill} mutate={mutate} />
+        <Payments bill={bill} mutate={refreshBillData} onFinalizeBill={handleFinalizeBill} />
       </div>
 
-      <div className={styles.printContainer} ref={componentRef}>
-        {isPrinting && bill && patient && (
-          <PrintableInvoice bill={bill} patient={patient} facility={facility} isLoading={isLoadingPatient} />
-        )}
-      </div>
+      {bill && patient && (
+        <div className={styles.printContainer}>
+          <PrintableInvoice bill={bill} patient={patient} facility={facility} componentRef={componentRef} />
+        </div>
+      )}
+
+      {patient && pendingBills.length > 1 && (
+        <div className={styles.printContainer}>
+          <PrintablePendingBills
+            bills={pendingBills}
+            patient={patient}
+            facility={facility}
+            componentRef={pendingBillsComponentRef}
+          />
+        </div>
+      )}
+
+      {patient && bill?.visitUuid && visitBills.length > 0 && (
+        <div className={styles.printContainer}>
+          <PrintableVisitInvoice
+            bills={visitBills}
+            patient={patient}
+            facility={facility}
+            visit={visit}
+            componentRef={visitInvoiceComponentRef}
+          />
+        </div>
+      )}
     </div>
   );
 };

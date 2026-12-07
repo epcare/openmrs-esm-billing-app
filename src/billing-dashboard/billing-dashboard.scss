@@ -1,13 +1,19 @@
 @use '@carbon/colors';
 @use '@carbon/layout';
 @use '@carbon/type';
+@use '@openmrs/esm-styleguide/src/vars' as *;
+
+.tabList {
+  padding: 0;
+  background-color: $ui-background;
+}
 
 .container {
   height: calc(100vh - layout.$spacing-09);
 }
 
 .billsTableContainer {
-  margin: layout.$spacing-07 layout.$spacing-05;
+  margin: layout.$spacing-05 layout.$spacing-07;
 }
 
 .illo {

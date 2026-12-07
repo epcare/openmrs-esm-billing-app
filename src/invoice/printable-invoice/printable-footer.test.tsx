@@ -8,13 +8,13 @@ const mockUseDefaultFacility = vi.mocked<typeof useDefaultFacility>(useDefaultFa
 
 vi.mock('../../billing.resource', () => ({
   useDefaultFacility: vi.fn(),
-  useStockItems: vi.fn(),
 }));
 
 describe('PrintableFooter', () => {
   it('should render PrintableFooter component', () => {
     mockUseDefaultFacility.mockReturnValue({
       data: { display: 'MTRH', uuid: 'mtrh-uuid', links: [] },
+      isLoading: false,
     });
     render(<PrintableFooter />);
     const footer = screen.getByText('MTRH');

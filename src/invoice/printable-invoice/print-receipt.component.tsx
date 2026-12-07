@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { Button } from '@carbon/react';
-import { Printer } from '@carbon/react/icons';
+import { MenuItem } from '@carbon/react';
 import { useTranslation } from 'react-i18next';
-import { getCoreTranslation } from '@openmrs/esm-framework';
 import { apiBasePath } from '../../constants';
-import styles from './print-receipt.scss';
 
 interface PrintReceiptProps {
   billUuid: string;
 }
 
+/**
+ * Renders as an item of the invoice page's Actions menu: redirects the browser to the
+ * backend-generated PDF receipt for this bill.
+ */
 const PrintReceipt: React.FC<PrintReceiptProps> = ({ billUuid }) => {
   const { t } = useTranslation();
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -30,14 +31,11 @@ const PrintReceipt: React.FC<PrintReceiptProps> = ({ billUuid }) => {
   };
 
   return (
-    <Button
-      kind="secondary"
-      className={styles.button}
-      renderIcon={(props) => <Printer size={24} {...props} />}
+    <MenuItem
+      label={isRedirecting ? t('redirecting', 'Redirecting...') : t('printReceipt', 'Print receipt')}
+      disabled={isRedirecting}
       onClick={handlePrintReceiptClick}
-      disabled={isRedirecting}>
-      {isRedirecting ? getCoreTranslation('loading', 'Loading') : t('printReceipt', 'Print receipt')}
-    </Button>
+    />
   );
 };
 

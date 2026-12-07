@@ -1,54 +1,165 @@
 import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, render } from '@testing-library/react';
-import { vi } from 'vitest';
-import { useConfig, useSession } from '@openmrs/esm-framework';
-import { useDefaultFacility } from '../../billing.resource';
+import { useConfig } from '@openmrs/esm-framework';
+import { type BillingConfig } from '../../config-schema';
+import { type MappedBill } from '../../types';
 import PrintableInvoiceHeader from './printable-invoice-header.component';
 
-const mockUseDefaultFacility = useDefaultFacility as any;
-const mockUseConfig = useConfig as any;
+const mockUseConfig = vi.mocked(useConfig<BillingConfig>);
 
-vi.mock('../../billing.resource', () => ({
-  useDefaultFacility: vi.fn(),
-}));
-
-vi.mock('@openmrs/esm-framework', () => ({
-  useConfig: vi.fn(),
-  useSession: vi.fn().mockReturnValue({
-    sessionLocation: {
-      display: 'Test location',
-    },
-  }),
-}));
 const testProps = {
   patientDetails: {
     name: 'John Doe',
-    county: 'Nairobi',
-    subCounty: 'Westlands',
-    city: 'Nairobi',
-    age: '45',
+    address: 'Rongai, Nairobi, Westlands',
+    birthDate: '1980-05-15',
     gender: 'Male',
   },
-  facility: 'Test Facility',
 };
+const bill = {
+  status: 'POSTED',
+  receiptNumber: '0050-5',
+  dateCreated: '2025-11-01T00:00:00.000Z',
+  totalAmount: 100,
+  tenderedAmount: 50,
+} as MappedBill;
 
 describe('PrintableInvoiceHeader', () => {
-  test('should render PrintableInvoiceHeader component', () => {
-    mockUseConfig.mockReturnValue({ logo: { src: 'logo.png', alt: 'logo' } });
-    render(<PrintableInvoiceHeader {...testProps} />);
+  beforeEach(() => {
+    mockUseConfig.mockReturnValue({
+      logo: { src: 'logo.png', alt: 'logo' },
+      country: 'Kenya',
+      defaultCurrency: 'KES',
+    } as unknown as BillingConfig);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('should render PrintableInvoiceHeader component', () => {
+    render(<PrintableInvoiceHeader {...testProps} facility="MTRH" bill={bill} />);
     const header = screen.getByText('Invoice');
     expect(header).toBeInTheDocument();
 
-    expect(screen.getByText('John Doe')).toBeInTheDocument();
-    expect(screen.getByText('Nairobi')).toBeInTheDocument();
-    expect(screen.getByText('Westlands, Nairobi')).toBeInTheDocument();
+    expect(screen.getByText(/john Doe/i)).toBeInTheDocument();
+    expect(screen.getByText(/mtrh/i)).toBeInTheDocument();
+    expect(screen.getByText(/Rongai, Nairobi, Westlands/i)).toBeInTheDocument();
+    expect(screen.getByText(/kenya/i)).toBeInTheDocument();
+    expect(screen.getByText(/male/i)).toBeInTheDocument();
+    expect(screen.getByText(/15-May-1980/i)).toBeInTheDocument();
   });
 
-  test('should display the logo when logo is provided', () => {
-    mockUseConfig.mockReturnValue({ logo: { src: 'logo.png', alt: 'logo' } });
-    mockUseDefaultFacility.mockReturnValue({ data: { display: 'MTRH', uuid: 'mtrh-uuid' }, isLoading: false });
-    render(<PrintableInvoiceHeader {...testProps} />);
+  it('should display the logo when logo is provided', () => {
+    render(<PrintableInvoiceHeader {...testProps} facility="MTRH" bill={bill} />);
     const logo = screen.getByAltText('logo');
     expect(logo).toBeInTheDocument();
+  });
+
+  it('should display the default OpenMRS SVG logo when logo src is not provided', () => {
+    mockUseConfig.mockReturnValue({
+      logo: { src: '', alt: '' },
+      country: 'Kenya',
+      defaultCurrency: 'KES',
+    } as unknown as BillingConfig);
+
+    render(<PrintableInvoiceHeader {...testProps} facility="MTRH" bill={bill} />);
+    const logo = screen.getByRole('img');
+    expect(logo).toBeInTheDocument();
+    expect(logo.tagName).toBe('svg');
+  });
+
+  it('should display logo alt text when src is empty but alt is provided', () => {
+    mockUseConfig.mockReturnValue({
+      logo: { src: '', alt: 'Test Facility Logo' },
+      country: 'Kenya',
+      defaultCurrency: 'KES',
+    } as unknown as BillingConfig);
+
+    render(<PrintableInvoiceHeader {...testProps} facility="MTRH" bill={bill} />);
+    expect(screen.getByText('Test Facility Logo')).toBeInTheDocument();
+  });
+
+  it.each([
+    { birthDate: '1995-12-25', formattedBirthDate: '25-Dec-1995' },
+    { birthDate: '1993', formattedBirthDate: '1993' },
+    { birthDate: '2024-03', formattedBirthDate: 'Mar 2024' },
+  ])('should format birthDate $birthDate without inventing missing precision', ({ birthDate, formattedBirthDate }) => {
+    const propsWithDifferentDate = {
+      patientDetails: {
+        ...testProps.patientDetails,
+        birthDate,
+        gender: 'Female',
+      },
+    };
+    render(<PrintableInvoiceHeader {...propsWithDifferentDate} facility="MTRH" bill={bill} />);
+    expect(screen.getByText(`: ${formattedBirthDate}`)).toBeInTheDocument();
+  });
+
+  it('should print a newborn date of birth as a calendar date', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 2, 15, 12));
+
+    render(
+      <PrintableInvoiceHeader
+        patientDetails={{ ...testProps.patientDetails, birthDate: '2026-03-15' }}
+        facility="MTRH"
+        bill={bill}
+      />,
+    );
+
+    expect(screen.getByText(': 15-Mar-2026')).toBeInTheDocument();
+    expect(screen.queryByText(/Today/i)).not.toBeInTheDocument();
+  });
+
+  it('should not render birthDate and gender when not provided', () => {
+    const propsWithoutBirthDateAndGender = {
+      patientDetails: {
+        ...testProps.patientDetails,
+        birthDate: null,
+        gender: '',
+      },
+    };
+    render(<PrintableInvoiceHeader {...propsWithoutBirthDateAndGender} facility="MTRH" bill={bill} />);
+
+    expect(screen.queryByText(/Date of birth:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Gender:/i)).not.toBeInTheDocument();
+  });
+
+  it('should handle an empty facility gracefully', () => {
+    render(<PrintableInvoiceHeader {...testProps} facility="" bill={bill} />);
+    expect(screen.getByRole('heading', { name: /Invoice/i, level: 1 })).toBeInTheDocument();
+    expect(screen.getByText(/john Doe/i)).toBeInTheDocument();
+  });
+
+  it('should use netAmount to calculate amount balance when a discount is applied', () => {
+    const discountedBill = {
+      ...bill,
+      totalAmount: 100,
+      netAmount: 80,
+      tenderedAmount: 20,
+    } as MappedBill;
+
+    render(<PrintableInvoiceHeader {...testProps} facility="MTRH" bill={discountedBill} />);
+
+    expect(screen.getByText(': KES 60')).toBeInTheDocument();
+    expect(screen.queryByText(': KES 80')).not.toBeInTheDocument();
+  });
+
+  it('should list every invoice reference when printing multiple pending invoices', () => {
+    render(
+      <PrintableInvoiceHeader
+        {...testProps}
+        facility="MTRH"
+        bill={bill}
+        invoiceReferences={[
+          { receiptNumber: '0050-5', dateCreated: '2025-11-01T00:00:00.000Z' },
+          { receiptNumber: '0051-2', dateCreated: '2025-11-02T00:00:00.000Z' },
+        ]}
+      />,
+    );
+    expect(screen.getByText(/Bills included/i)).toBeInTheDocument();
+    expect(screen.getByText(/: 0050-5 \(/)).toBeInTheDocument();
+    expect(screen.getByText(/: 0051-2 \(/)).toBeInTheDocument();
   });
 });

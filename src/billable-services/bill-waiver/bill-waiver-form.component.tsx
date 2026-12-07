@@ -5,10 +5,10 @@ import { mutate } from 'swr';
 import { useTranslation } from 'react-i18next';
 import { showSnackbar, useConfig } from '@openmrs/esm-framework';
 import { createBillWaiverPayload } from './utils';
+import type { PaymentRequestPayload, LineItem, MappedBill } from '../../types';
 import { convertToCurrency } from '../../helpers';
 import { processBillPayment } from '../../billing.resource';
 import { useBillableItems } from '../../billing-form/billing-form.resource';
-import type { LineItem, MappedBill } from '../../types';
 import { apiBasePath } from '../../constants';
 import styles from './bill-waiver-form.scss';
 import { usePaymentModes } from '../billable-service.resource';
@@ -41,7 +41,7 @@ const BillWaiverForm: React.FC<BillWaiverFormProps> = ({ bill, lineItems, setPat
       billableLineItems,
     );
 
-    processBillPayment(waiverEndPointPayload, bill.uuid).then(
+    processBillPayment(waiverEndPointPayload as unknown as PaymentRequestPayload, bill.uuid).then(
       (resp) => {
         showSnackbar({
           title: t('billWaiver', 'Bill waiver'),
@@ -71,7 +71,7 @@ const BillWaiverForm: React.FC<BillWaiverFormProps> = ({ bill, lineItems, setPat
     <Form className={styles.billWaiverForm} aria-label={t('waiverForm', 'Waiver form')}>
       <hr />
       <Stack gap={7}>
-        <FormGroup>
+        <FormGroup legendText={t('billWaiverDetails', 'Bill waiver details')}>
           <section className={styles.billWaiverDescription}>
             <label className={styles.label}>{t('billItems', 'Bill Items')}</label>
             <p className={styles.value}>
@@ -87,6 +87,7 @@ const BillWaiverForm: React.FC<BillWaiverFormProps> = ({ bill, lineItems, setPat
 
           <Layer className={styles.formControlLayer}>
             <NumberInput
+              id="waiver-amount-input"
               label={t('amountToWaiveLabel', 'Amount to Waive')}
               helperText={t('amountToWaiveHelper', 'Specify the amount to be deducted from the bill')}
               aria-label={t('amountToWaiveAriaLabel', 'Enter amount to waive')}
@@ -96,7 +97,7 @@ const BillWaiverForm: React.FC<BillWaiverFormProps> = ({ bill, lineItems, setPat
               max={totalAmount}
               invalidText={t('invalidWaiverAmount', 'Invalid waiver amount')}
               value={waiverAmount}
-              onChange={(event) => setWaiverAmount(event.target.value)}
+              onChange={(event, { value }) => setWaiverAmount(Number(value))}
             />
           </Layer>
         </FormGroup>

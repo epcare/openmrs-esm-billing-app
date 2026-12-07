@@ -43,32 +43,30 @@ describe('PrintReceipt', () => {
     });
   });
 
-  it('renders the print receipt button', () => {
+  it('renders the print receipt menu item', () => {
     render(<PrintReceipt billUuid={TEST_BILL_UUID} />);
 
-    const button = screen.getByRole('button', { name: /print receipt/i });
-    expect(button).toBeInTheDocument();
-    expect(button).toBeEnabled();
+    const item = screen.getByRole('menuitem', { name: /print receipt/i });
+    expect(item).toBeInTheDocument();
+    expect(item).toBeEnabled();
   });
 
-  it('shows loading state and disables button during download', async () => {
+  it('shows the redirecting state and disables the item during download', async () => {
     const user = userEvent.setup();
     render(<PrintReceipt billUuid={TEST_BILL_UUID} />);
 
-    const button = screen.getByRole('button', { name: /print receipt/i });
-    await user.click(button);
+    const item = screen.getByRole('menuitem', { name: /print receipt/i });
+    await user.click(item);
 
-    expect(button).toBeDisabled();
-    expect(screen.getByText(/loading/i)).toBeInTheDocument();
-    expect(screen.queryByText(/print receipt/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /redirecting/i })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('menuitem', { name: /^print receipt$/i })).not.toBeInTheDocument();
   });
 
-  it('initiates download when button is clicked', async () => {
+  it('initiates download when the item is clicked', async () => {
     const user = userEvent.setup();
     render(<PrintReceipt billUuid={TEST_BILL_UUID} />);
 
-    const button = screen.getByRole('button', { name: /print receipt/i });
-    await user.click(button);
+    await user.click(screen.getByRole('menuitem', { name: /print receipt/i }));
 
     await waitFor(() => {
       expect(mockLink.click).toHaveBeenCalled();
@@ -78,53 +76,42 @@ describe('PrintReceipt', () => {
     expect(mockLink.href).toContain('receipt');
   });
 
-  it('re-enables button after download completes', async () => {
+  it('re-enables the item after download completes', async () => {
     const user = userEvent.setup();
     render(<PrintReceipt billUuid={TEST_BILL_UUID} />);
 
-    const button = screen.getByRole('button', { name: /print receipt/i });
-    await user.click(button);
+    await user.click(screen.getByRole('menuitem', { name: /print receipt/i }));
 
-    expect(button).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: /redirecting/i })).toHaveAttribute('aria-disabled', 'true');
 
     await waitFor(() => {
-      expect(button).toBeEnabled();
+      expect(screen.getByRole('menuitem', { name: /print receipt/i })).toBeEnabled();
     });
-
-    expect(screen.getByText(/print receipt/i)).toBeInTheDocument();
-    expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
   });
 
   it('prevents multiple simultaneous downloads', async () => {
     const user = userEvent.setup();
     render(<PrintReceipt billUuid={TEST_BILL_UUID} />);
 
-    const button = screen.getByRole('button', { name: /print receipt/i });
+    await user.click(screen.getByRole('menuitem', { name: /print receipt/i }));
+    const redirecting = screen.getByRole('menuitem', { name: /redirecting/i });
+    // clicks on the disabled item while redirecting must not restart the download
+    await user.click(redirecting);
+    await user.click(redirecting);
 
-    await user.click(button);
-    await user.click(button);
-    await user.click(button);
-
-    expect(button).toBeDisabled();
+    expect(redirecting).toHaveAttribute('aria-disabled', 'true');
 
     await waitFor(() => {
-      expect(button).toBeEnabled();
+      expect(screen.getByRole('menuitem', { name: /print receipt/i })).toBeEnabled();
     });
-  });
-
-  it('renders printer icon', () => {
-    render(<PrintReceipt billUuid={TEST_BILL_UUID} />);
-
-    const button = screen.getByRole('button', { name: /print receipt/i });
-    expect(button).toBeInTheDocument();
+    expect(mockLink.click).toHaveBeenCalledTimes(1);
   });
 
   it('handles empty bill UUID', async () => {
     const user = userEvent.setup();
     render(<PrintReceipt billUuid="" />);
 
-    const button = screen.getByRole('button', { name: /print receipt/i });
-    await user.click(button);
+    await user.click(screen.getByRole('menuitem', { name: /print receipt/i }));
 
     await waitFor(() => {
       expect(mockLink.click).toHaveBeenCalled();

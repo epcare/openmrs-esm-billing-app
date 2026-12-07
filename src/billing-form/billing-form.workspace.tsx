@@ -12,8 +12,10 @@ import {
   NumberInput,
 } from '@carbon/react';
 import {
+  ExtensionSlot,
   useConfig,
   useLayoutType,
+  usePatient,
   useVisit,
   showSnackbar,
   getCoreTranslation,
@@ -26,6 +28,7 @@ import {
   updateBillItems,
   useBill,
   useBillableServices,
+  usePendingVisitBill,
   patientPaymentStatusCacheKey,
 } from '../billing.resource';
 import { useBillableServices as useBillableServicesList } from '../billable-services/billable-service.resource';
@@ -60,8 +63,9 @@ const BillingForm: React.FC<Workspace2DefinitionProps<BillingFormProps>> = ({
 }) => {
   const isTablet = useLayoutType() === 'tablet';
   const { t } = useTranslation();
+  const { patient } = usePatient(patientUuid);
   const { mutate: swrMutate } = useSWRConfig();
-  const { defaultCurrency, postBilledItems } = useConfig<BillingConfig>();
+  const { defaultCurrency, postBilledItems, billingEpisodeMode = 'visit' } = useConfig<BillingConfig>();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedItems, setSelectedItems] = useState<ExtendedLineItem[]>([]);
   const { data, error, isLoading } = useBillableServices();
@@ -71,22 +75,36 @@ const BillingForm: React.FC<Workspace2DefinitionProps<BillingFormProps>> = ({
     isLoading: isLoadingBillableServices,
     error: billableServicesError,
   } = useBillableServicesList();
-  const isEditMode = !!billUuid && !!bill;
   const { activeVisit } = useVisit(patientUuid);
+
+  // Billing episode: in 'visit' mode, new items are appended to the active visit's pending bill
+  // (its "episode bill") instead of creating a new bill per submission.
+  const episodeModeEnabled = billingEpisodeMode === 'visit' && !billUuid;
+  const {
+    episodeBill,
+    isLoading: isLoadingEpisodeBill,
+    error: episodeBillError,
+  } = usePendingVisitBill(patientUuid, episodeModeEnabled ? activeVisit?.uuid : undefined);
+
+  const isEditMode = !!billUuid && !!bill;
+  // The bill new items will be appended to: an explicitly opened bill, or the visit's episode bill.
+  const targetBill = isEditMode ? bill : episodeModeEnabled ? episodeBill : undefined;
+  const isAppending = !!targetBill;
+
   const existingItemsTotal = useMemo(
-    () => (isEditMode ? calculateTotalAmount(bill.lineItems) : 0),
-    [isEditMode, bill?.lineItems],
+    () => (isAppending ? calculateTotalAmount(targetBill.lineItems ?? []) : 0),
+    [isAppending, targetBill?.lineItems],
   );
 
   const availableBillableItems = useMemo(() => {
     if (!data) return [];
-    if (!isEditMode) return data;
-    const lineItems = bill.lineItems ?? [];
+    if (!isAppending) return data;
+    const lineItems = targetBill.lineItems ?? [];
     const existingNames = new Set(
       lineItems.flatMap((lineItem) => [lineItem.billableService, lineItem.item].filter(Boolean)),
     );
     return data.filter((item) => item.name && !existingNames.has(item.name));
-  }, [data, isEditMode, bill?.lineItems]);
+  }, [data, isAppending, targetBill?.lineItems]);
 
   const selectBillableItem = (item: BillableItem) => {
     if (!item) {
@@ -176,7 +194,11 @@ const BillingForm: React.FC<Workspace2DefinitionProps<BillingFormProps>> = ({
     if (isSubmitting || selectedItems.length === 0) {
       return;
     }
-    if (isEditMode && (isLoadingBillableServices || billableServicesError)) {
+    if (isAppending && (isLoadingBillableServices || billableServicesError)) {
+      return;
+    }
+    // Never submit while the episode bill is still loading — we could create a duplicate bill.
+    if (!billUuid && isLoadingEpisodeBill) {
       return;
     }
     if (!validateSelectedItems()) {
@@ -194,8 +216,8 @@ const BillingForm: React.FC<Workspace2DefinitionProps<BillingFormProps>> = ({
     }));
 
     try {
-      if (isEditMode) {
-        const existingLineItems = bill.lineItems.map((item) => {
+      if (isAppending) {
+        const existingLineItems = (targetBill.lineItems ?? []).map((item) => {
           const serviceUuid = getBillableServiceUuid(billableServices, item.billableService || item.item);
           if (!serviceUuid) {
             throw new Error(
@@ -217,12 +239,12 @@ const BillingForm: React.FC<Workspace2DefinitionProps<BillingFormProps>> = ({
         });
 
         const payload = {
-          cashPoint: bill.cashPointUuid,
-          cashier: bill.cashier.uuid,
+          cashPoint: targetBill.cashPointUuid ?? postBilledItems.cashPoint,
+          cashier: targetBill.cashier?.uuid ?? postBilledItems.cashier,
           lineItems: [...existingLineItems, ...newLineItems],
-          patient: bill.patientUuid,
-          status: bill.status,
-          uuid: bill.uuid,
+          patient: targetBill.patientUuid,
+          status: targetBill.status,
+          uuid: targetBill.uuid,
         };
 
         await updateBillItems(payload);
@@ -245,8 +267,8 @@ const BillingForm: React.FC<Workspace2DefinitionProps<BillingFormProps>> = ({
       swrMutate(patientPaymentStatusCacheKey(patientUuid));
 
       showSnackbar({
-        title: isEditMode ? t('itemsAddedToBill', 'Items added to bill') : t('billProcessed', 'Bill processed'),
-        subtitle: isEditMode
+        title: isAppending ? t('itemsAddedToBill', 'Items added to bill') : t('billProcessed', 'Bill processed'),
+        subtitle: isAppending
           ? t('itemsAddedToBillSuccessfully', 'Items have been added to the bill successfully')
           : t('billProcessedSuccessfully', 'Bill processed successfully'),
         kind: 'success',
@@ -269,155 +291,170 @@ const BillingForm: React.FC<Workspace2DefinitionProps<BillingFormProps>> = ({
 
   return (
     <Workspace2
-      title={isEditMode ? t('addItemsToBill', 'Add items to bill') : t('addBillItems', 'Add bill items')}
+      title={isAppending ? t('addItemsToBill', 'Add items to bill') : t('addBillItems', 'Add bill items')}
       hasUnsavedChanges={selectedItems.length > 0}>
       <Form className={styles.form} onSubmit={handleSubmit}>
-        <div className={styles.grid}>
-          {billUuid && isLoadingBill ? (
-            <InlineLoading description={getCoreTranslation('loading') + '...'} />
-          ) : billUuid && billError ? (
-            <InlineNotification
-              kind="error"
-              lowContrast
-              title={t('errorLoadingBill', 'Error loading bill')}
-              subtitle={billError?.message}
-            />
-          ) : isEditMode && billableServicesError ? (
-            <InlineNotification
-              kind="error"
-              lowContrast
-              title={t('errorLoadingBillableServices', 'Error loading billable services')}
-              subtitle={billableServicesError?.message}
-            />
-          ) : (
-            <>
-              {isEditMode && (
-                <div className={styles.existingItemsContainer}>
-                  <h4 className={styles.sectionHeading}>{t('existingItems', 'Existing items')}</h4>
-                  {bill.lineItems.map((item) => (
-                    <div key={item.uuid} className={styles.existingItemRow}>
-                      <span className={styles.existingItemName}>
-                        {item.billableService || item.item || item.display}
-                      </span>
-                      <span className={styles.existingItemDetail}>
-                        {item.quantity} x {convertToCurrency(item.price, defaultCurrency)}
-                      </span>
-                      <span className={styles.existingItemTotal}>
-                        {convertToCurrency(item.price * item.quantity, defaultCurrency)}
-                      </span>
-                    </div>
-                  ))}
-                  <div className={styles.existingItemsSubtotal}>
-                    <strong>
-                      {t('subtotal', 'Subtotal')}: {convertToCurrency(existingItemsTotal, defaultCurrency)}
-                    </strong>
-                  </div>
-                </div>
-              )}
-              {isEditMode && <h4 className={styles.sectionHeading}>{t('newItems', 'New items')}</h4>}
-              {isLoading ? (
-                <InlineLoading description={getCoreTranslation('loading') + '...'} />
-              ) : error ? (
-                <InlineNotification
-                  kind="error"
-                  lowContrast
-                  title={t('errorLoadingBillableServices', 'Error loading billable services')}
-                  subtitle={error?.message}
-                />
-              ) : (
-                <ComboBox
-                  id="searchItems"
-                  onChange={({ selectedItem: item }: { selectedItem: BillableItem }) => selectBillableItem(item)}
-                  itemToString={(item: BillableItem) => item?.name || ''}
-                  items={availableBillableItems}
-                  titleText={t('searchItems', 'Search items and services')}
-                />
-              )}
-            </>
+        <div className={styles.formContent}>
+          {isTablet && patient && patientUuid && (
+            <ExtensionSlot name="patient-header-slot" state={{ patient, patientUuid, hideActionsOverflow: true }} />
           )}
-          {selectedItems && selectedItems.length > 0 && (
-            <div className={styles.selectedItemsContainer}>
-              <h4 className={styles.sectionHeading}>{t('selectedItems', 'Selected items')}</h4>
-              {selectedItems.map((item) => (
-                <div key={item.uuid} className={styles.itemCard}>
-                  <div className={styles.itemHeader}>
-                    <span className={styles.itemName}>{item.display}</span>
-                    <IconButton
-                      align="top-end"
-                      kind="ghost"
-                      label={t('remove', 'Remove')}
-                      onClick={() => removeSelectedBillableItem(item.uuid)}>
-                      <TrashCanIcon size={16} />
-                    </IconButton>
+          <div className={styles.grid}>
+            {billUuid && isLoadingBill ? (
+              <InlineLoading description={getCoreTranslation('loading') + '...'} />
+            ) : billUuid && billError ? (
+              <InlineNotification
+                kind="error"
+                lowContrast
+                title={t('errorLoadingBill', 'Error loading bill')}
+                subtitle={billError?.message}
+              />
+            ) : isAppending && billableServicesError ? (
+              <InlineNotification
+                kind="error"
+                lowContrast
+                title={t('errorLoadingBillableServices', 'Error loading billable services')}
+                subtitle={billableServicesError?.message}
+              />
+            ) : !billUuid && episodeBillError ? (
+              <InlineNotification
+                kind="warning"
+                lowContrast
+                title={t('errorCheckingVisitBill', 'Could not check for an existing visit bill')}
+                subtitle={t(
+                  'errorCheckingVisitBillSubtitle',
+                  'Saving will create a new bill for this visit if one already exists.',
+                )}
+              />
+            ) : (
+              <>
+                {isAppending && (
+                  <div className={styles.existingItemsContainer}>
+                    <h4 className={styles.sectionHeading}>{t('existingItems', 'Existing items')}</h4>
+                    {(targetBill.lineItems ?? []).map((item) => (
+                      <div key={item.uuid} className={styles.existingItemRow}>
+                        <span className={styles.existingItemName}>
+                          {item.billableService || item.item || item.display}
+                        </span>
+                        <span className={styles.existingItemDetail}>
+                          {item.quantity} x {convertToCurrency(item.price, defaultCurrency)}
+                        </span>
+                        <span className={styles.existingItemTotal}>
+                          {convertToCurrency(item.price * item.quantity, defaultCurrency)}
+                        </span>
+                      </div>
+                    ))}
+                    <div className={styles.existingItemsSubtotal}>
+                      <strong>
+                        {t('subtotal', 'Subtotal')}: {convertToCurrency(existingItemsTotal, defaultCurrency)}
+                      </strong>
+                    </div>
                   </div>
+                )}
+                {isAppending && <h4 className={styles.sectionHeading}>{t('newItems', 'New items')}</h4>}
+                {isLoading ? (
+                  <InlineLoading description={getCoreTranslation('loading') + '...'} />
+                ) : error ? (
+                  <InlineNotification
+                    kind="error"
+                    lowContrast
+                    title={t('errorLoadingBillableServices', 'Error loading billable services')}
+                    subtitle={error?.message}
+                  />
+                ) : (
+                  <ComboBox
+                    id="searchItems"
+                    onChange={({ selectedItem: item }: { selectedItem: BillableItem }) => selectBillableItem(item)}
+                    itemToString={(item: BillableItem) => item?.name || ''}
+                    items={availableBillableItems}
+                    titleText={t('searchItems', 'Search items and services')}
+                  />
+                )}
+              </>
+            )}
+            {selectedItems && selectedItems.length > 0 && (
+              <div className={styles.selectedItemsContainer}>
+                <h4 className={styles.sectionHeading}>{t('selectedItems', 'Selected items')}</h4>
+                {selectedItems.map((item) => (
+                  <div key={item.uuid} className={styles.itemCard}>
+                    <div className={styles.itemHeader}>
+                      <span className={styles.itemName}>{item.display}</span>
+                      <IconButton
+                        align="top-end"
+                        kind="ghost"
+                        label={t('remove', 'Remove')}
+                        onClick={() => removeSelectedBillableItem(item.uuid)}>
+                        <TrashCanIcon size={16} />
+                      </IconButton>
+                    </div>
 
-                  <div className={styles.itemControls}>
-                    {item.availablePaymentMethods && item.availablePaymentMethods.length > 1 ? (
-                      <div className={styles.controlSection}>
-                        <label>{t('selectPaymentMethod', 'Select payment method')}</label>
-                        <ComboBox
-                          id={`payment-method-${item.uuid}`}
-                          items={item.availablePaymentMethods}
-                          itemToString={(method: ServicePrice) =>
-                            method
-                              ? `${method.name} - ${convertToCurrency(
-                                  typeof method.price === 'number' ? method.price : parseFloat(method.price),
-                                  defaultCurrency,
-                                )}`
-                              : ''
-                          }
-                          selectedItem={item.selectedPaymentMethod}
-                          onChange={({ selectedItem }) => {
-                            if (selectedItem) {
-                              updatePaymentMethod(item.uuid, selectedItem);
+                    <div className={styles.itemControls}>
+                      {item.availablePaymentMethods && item.availablePaymentMethods.length > 1 ? (
+                        <div className={styles.controlSection}>
+                          <label>{t('selectPaymentMethod', 'Select payment method')}</label>
+                          <ComboBox
+                            id={`payment-method-${item.uuid}`}
+                            items={item.availablePaymentMethods}
+                            itemToString={(method: ServicePrice) =>
+                              method
+                                ? `${method.name} - ${convertToCurrency(
+                                    typeof method.price === 'number' ? method.price : parseFloat(method.price),
+                                    defaultCurrency,
+                                  )}`
+                                : ''
                             }
+                            selectedItem={item.selectedPaymentMethod}
+                            onChange={({ selectedItem }) => {
+                              if (selectedItem) {
+                                updatePaymentMethod(item.uuid, selectedItem);
+                              }
+                            }}
+                            placeholder={t('selectPaymentMethod', 'Select payment method')}
+                            titleText=""
+                          />
+                        </div>
+                      ) : (
+                        <div className={styles.controlSection}>
+                          <label>{t('unitPrice', 'Unit price')}</label>
+                          <span className={styles.priceDisplay}>{convertToCurrency(item.price, defaultCurrency)}</span>
+                        </div>
+                      )}
+
+                      <div className={styles.controlSection}>
+                        <label>{t('quantity', 'Quantity')}</label>
+                        <NumberInput
+                          allowEmpty
+                          disableWheel
+                          hideSteppers
+                          id={`quantity-${item.uuid}`}
+                          invalid={!item.quantity || item.quantity < 1}
+                          invalidText={t('quantityMustBeAtLeastOne', 'Quantity must be at least 1')}
+                          onChange={(_, { value }) => {
+                            const number = parseFloat(String(value));
+                            updateQuantity(item.uuid, isNaN(number) ? 0 : number);
                           }}
-                          placeholder={t('selectPaymentMethod', 'Select payment method')}
-                          titleText=""
+                          value={item.quantity || ''}
                         />
                       </div>
-                    ) : (
+
                       <div className={styles.controlSection}>
-                        <label>{t('unitPrice', 'Unit price')}</label>
-                        <span className={styles.priceDisplay}>{convertToCurrency(item.price, defaultCurrency)}</span>
+                        <label>{t('total', 'Total')}</label>
+                        <span className={styles.totalDisplay}>
+                          {convertToCurrency(item.price * item.quantity, defaultCurrency)}
+                        </span>
                       </div>
-                    )}
-
-                    <div className={styles.controlSection}>
-                      <label>{t('quantity', 'Quantity')}</label>
-                      <NumberInput
-                        allowEmpty
-                        disableWheel
-                        hideSteppers
-                        id={`quantity-${item.uuid}`}
-                        invalid={!item.quantity || item.quantity < 1}
-                        invalidText={t('quantityMustBeAtLeastOne', 'Quantity must be at least 1')}
-                        onChange={(_, { value }) => {
-                          const number = parseFloat(String(value));
-                          updateQuantity(item.uuid, isNaN(number) ? 0 : number);
-                        }}
-                        value={item.quantity}
-                      />
-                    </div>
-
-                    <div className={styles.controlSection}>
-                      <label>{t('total', 'Total')}</label>
-                      <span className={styles.totalDisplay}>
-                        {convertToCurrency(item.price * item.quantity, defaultCurrency)}
-                      </span>
                     </div>
                   </div>
-                </div>
-              ))}
+                ))}
 
-              <div className={styles.grandTotal}>
-                <strong>
-                  {t('grandTotal', 'Grand total')}:{' '}
-                  {convertToCurrency(existingItemsTotal + calculateTotalAmount(selectedItems), defaultCurrency)}
-                </strong>
+                <div className={styles.grandTotal}>
+                  <strong>
+                    {t('grandTotal', 'Grand total')}:{' '}
+                    {convertToCurrency(existingItemsTotal + calculateTotalAmount(selectedItems), defaultCurrency)}
+                  </strong>
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         <ButtonSet className={isTablet ? styles.tablet : styles.desktop}>
@@ -431,7 +468,12 @@ const BillingForm: React.FC<Workspace2DefinitionProps<BillingFormProps>> = ({
           <Button
             className={styles.button}
             kind="primary"
-            disabled={isSubmitting || selectedItems.length === 0 || (isEditMode && isLoadingBillableServices)}
+            disabled={
+              isSubmitting ||
+              selectedItems.length === 0 ||
+              (isAppending && isLoadingBillableServices) ||
+              (!billUuid && isLoadingEpisodeBill)
+            }
             type="submit">
             {isSubmitting ? (
               <InlineLoading description={t('saving', 'Saving') + '...'} />

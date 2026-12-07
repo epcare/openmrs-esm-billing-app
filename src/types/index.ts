@@ -188,11 +188,9 @@ export interface PatientInvoice {
 
 export interface PatientDetails {
   name: string;
-  age: string;
+  birthDate: string;
   gender: string;
-  city: string;
-  county: string;
-  subCounty: string;
+  address: string;
 }
 
 export interface FacilityDetail {
@@ -248,21 +246,6 @@ export interface BillableService {
   servicePrices: Array<ServicePrice>;
 }
 
-export interface BillableCommodity {
-  uuid: string;
-  display?: string;
-  name?: string;
-  item: string;
-  shortName?: string;
-  price: number;
-  paymentMode?: {
-    uuid: string;
-    name: string;
-    description?: string;
-  };
-  billableService?: BillableService;
-}
-
 export type PaymentRequestPayload = {
   instanceType: string;
   amountTendered: number;
@@ -303,6 +286,33 @@ export type CreateBillableServicePayload = {
 };
 
 export type UpdateBillableServicePayload = Partial<CreateBillableServicePayload>;
+
+export interface PaymentMode {
+  uuid: string;
+  name: string;
+  description?: string;
+}
+
+export interface PaymentMethod {
+  uuid: string;
+  name: string;
+  description: string;
+}
+
+export interface BillableCommodity {
+  uuid: string;
+  display?: string;
+  name?: string;
+  item: string;
+  shortName?: string;
+  price: number;
+  paymentMode?: {
+    uuid: string;
+    name: string;
+    description?: string;
+  };
+  billableService?: BillableService;
+}
 
 export type PaymentModePayload = {
   name: string;
@@ -397,31 +407,6 @@ export interface DecideRefundPayload {
   approver?: string;
   completer?: string;
 }
-
-export interface PaymentMode {
-  uuid: string;
-  name: string;
-  description?: string;
-}
-
-export interface PaymentMethod {
-  uuid: string;
-  name: string;
-  description: string;
-}
-
-export type ServiceConcept = {
-  uuid: any;
-  concept: {
-    uuid: string;
-    display: string;
-  };
-  conceptName: {
-    uuid: string;
-    display: string;
-  };
-  display: string;
-};
 
 export interface StockItem {
   uuid: string;

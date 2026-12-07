@@ -1,45 +1,78 @@
 import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { vi } from 'vitest';
-import { useConfig } from '@openmrs/esm-framework';
-import { billsSummary } from '../../__mocks__/bills.mock';
-import { useBills } from '../billing.resource';
+import { getDefaultsFromConfigSchema, useConfig } from '@openmrs/esm-framework';
+import { configSchema, type BillingConfig } from '../config-schema';
 import MetricsCards from './metrics-cards.component';
+import { useBillMetricsForRange } from './metrics.resource';
 
-const mockUseBills = useBills as any;
-const mockUseConfig = useConfig as any;
+const mockUseConfig = vi.mocked(useConfig<BillingConfig>);
+const mockUseBillMetricsForRange = vi.mocked(useBillMetricsForRange);
 
-vi.mock('../billing.resource', () => ({
-  useBills: vi.fn(),
+vi.mock('./metrics.resource', () => ({
+  useBillMetricsForRange: vi.fn(),
 }));
 
+const renderMetricsCards = () => render(<MetricsCards />);
+
 describe('MetricsCards', () => {
-  test('renders loading state', () => {
-    mockUseBills.mockReturnValue({ isLoading: true, bills: [], error: null });
+  beforeEach(() => {
+    mockUseConfig.mockReturnValue(getDefaultsFromConfigSchema(configSchema));
+    mockUseBillMetricsForRange.mockReturnValue({
+      cumulativeBills: 0,
+      pendingBills: 0,
+      paidBills: 0,
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+  });
+
+  it('renders loading state', () => {
+    mockUseBillMetricsForRange.mockReturnValue({
+      cumulativeBills: 0,
+      pendingBills: 0,
+      paidBills: 0,
+      error: null,
+      isLoading: true,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
     renderMetricsCards();
     expect(screen.getByText(/Loading bill metrics.../i)).toBeInTheDocument();
   });
 
-  test.skip('renders error state', () => {
-    mockUseBills.mockReturnValue({ isLoading: false, bills: [], error: new Error('Internal server error') });
+  it('renders error state', () => {
+    mockUseBillMetricsForRange.mockReturnValue({
+      cumulativeBills: 0,
+      pendingBills: 0,
+      paidBills: 0,
+      error: new Error('Internal server error'),
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
     renderMetricsCards();
-    expect(
-      screen.getByText(
-        /Sorry, there was a problem displaying this information. You can try to reload this page, or contact the site administrator and quote the error code above./i,
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/error state/i)).toBeInTheDocument();
   });
 
-  test('renders metrics cards', () => {
-    mockUseBills.mockReturnValue({ isLoading: false, bills: billsSummary, error: null });
-    mockUseConfig.mockImplementation(() => ({ defaultCurrency: 'USD' }));
+  it('renders metrics cards', () => {
+    mockUseBillMetricsForRange.mockReturnValue({
+      cumulativeBills: 1246,
+      pendingBills: 66,
+      paidBills: 1164,
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
     renderMetricsCards();
-    expect(screen.getByRole('heading', { name: /cumulative bills/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /pending bills/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /paid bills/i })).toBeInTheDocument();
+    expect(screen.getByText(/Cumulative bills/i)).toBeInTheDocument();
+    expect(screen.getByText('KES 1,246')).toBeInTheDocument();
+    expect(screen.getByText(/Pending bills/i)).toBeInTheDocument();
+    expect(screen.getByText('KES 66')).toBeInTheDocument();
+    expect(screen.getByText(/Paid bills/i)).toBeInTheDocument();
+    expect(screen.getByText('KES 1,164')).toBeInTheDocument();
   });
 });
-
-function renderMetricsCards() {
-  render(<MetricsCards />);
-}

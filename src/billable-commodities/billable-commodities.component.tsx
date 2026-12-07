@@ -23,7 +23,6 @@ import { ArrowRight } from '@carbon/react/icons';
 import {
   useLayoutType,
   isDesktop,
-  useConfig,
   usePagination,
   ErrorState,
   EmptyCard,
@@ -31,14 +30,15 @@ import {
 } from '@openmrs/esm-framework';
 import { type BillableCommodity } from '../types/index';
 import { useBillableCommodities } from '../billable-services/billable-service.resource';
+import { DeleteBillableCommodity } from './delete-billable-commodity.component';
 import styles from '../billable-services/billable-services.scss';
 
 const BillableCommodities = () => {
   const { t } = useTranslation();
   const { billableCommodities, isLoading, isValidating, error, mutate } = useBillableCommodities();
   const layout = useLayoutType();
-  const config = useConfig();
   const [searchString, setSearchString] = useState('');
+  const [deletingCommodity, setDeletingCommodity] = useState<BillableCommodity | null>(null);
   const responsiveSize = isDesktop(layout) ? 'lg' : 'sm';
   const pageSizes = [10, 20, 30, 40, 50];
   const [pageSize, setPageSize] = useState(10);
@@ -75,11 +75,13 @@ const BillableCommodities = () => {
 
     if (flatBillableCommodities !== undefined && flatBillableCommodities.length > 0) {
       if (searchString && searchString.trim() !== '') {
-        const search = searchString.toLowerCase();
+        const search = searchString.trim().toLocaleLowerCase();
         return flatBillableCommodities.filter((commodity: BillableCommodity) =>
-          Object.entries(commodity).some(([header, value]) => {
-            return header === 'uuid' ? false : `${value}`.toLowerCase().includes(search);
-          }),
+          [commodity.item, commodity.shortName, commodity.paymentMode?.name, commodity.price].some((value) =>
+            String(value ?? '')
+              .toLocaleLowerCase()
+              .includes(search),
+          ),
         );
       }
     }
@@ -90,9 +92,9 @@ const BillableCommodities = () => {
   const rowData = [];
 
   if (paginatedList) {
-    paginatedList.forEach((commodity, index) => {
+    paginatedList.forEach((commodity) => {
       const c = {
-        id: `${index}`,
+        id: commodity.uuid,
         uuid: commodity.uuid,
         itemName: commodity.item || '--',
         shortName: commodity.shortName || '--',
@@ -100,7 +102,9 @@ const BillableCommodities = () => {
         price: '--',
       };
       c.price =
-        commodity.price && commodity.paymentMode?.name ? `${commodity.paymentMode.name} (${commodity.price})` : '--';
+        commodity.price != null && commodity.paymentMode?.name
+          ? `${commodity.paymentMode.name} (${commodity.price})`
+          : '--';
       rowData.push(c);
     });
   }
@@ -123,6 +127,11 @@ const BillableCommodities = () => {
     [mutate],
   );
 
+  const handleCloseDelete = useCallback(() => {
+    setDeletingCommodity(null);
+    mutate();
+  }, [mutate]);
+
   if (isLoading) {
     return <InlineLoading status="active" iconDescription="Loading" description="Loading data..." />;
   }
@@ -141,6 +150,7 @@ const BillableCommodities = () => {
 
   return (
     <>
+      {deletingCommodity && <DeleteBillableCommodity deletingItem={deletingCommodity} onClose={handleCloseDelete} />}
       {billableCommodities?.length > 0 ? (
         <div className={styles.serviceContainer}>
           <FilterableTableHeader
@@ -193,6 +203,17 @@ const BillableCommodities = () => {
                               itemText={t('editBillableCommodity', 'Edit billable commodity')}
                               onClick={() =>
                                 handleEditCommodity(paginatedList.find((commodity) => commodity.uuid === row.id))
+                              }
+                            />
+                            <OverflowMenuItem
+                              className={styles.menuItem}
+                              hasDivider
+                              isDelete
+                              itemText={t('deleteBillableCommodity', 'Delete billable commodity')}
+                              onClick={() =>
+                                setDeletingCommodity(
+                                  paginatedList.find((commodity) => commodity.uuid === row.id) ?? null,
+                                )
                               }
                             />
                           </OverflowMenu>

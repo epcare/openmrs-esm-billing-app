@@ -1,33 +1,68 @@
-import React, { useEffect, useState } from 'react';
-import dayjs from 'dayjs';
+import React, { forwardRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router-dom';
-import { omrsDateFormat } from '../constants';
+import { Tab, TabList, TabPanel, TabPanels, Tabs } from '@carbon/react';
+import { UserHasAccess } from '@openmrs/esm-framework';
 import BillingHeader from '../billing-header/billing-header.component';
 import BillsTable from '../bills-table/bills-table.component';
 import MetricsCards from '../metrics-cards/metrics-cards.component';
-import SelectedDateContext from '../hooks/selectedDateContext';
+import DiscountRequests from '../discounts/admin/discount-requests.component';
+import RefundRequests from '../refunds/admin/refund-requests.component';
 import styles from './billing-dashboard.scss';
+
+const VIEW_BILL_REFUNDS_PRIVILEGE = 'View Bill Refunds';
+const VIEW_BILL_DISCOUNTS_PRIVILEGE = 'View Bill Discounts';
+
+interface PrivilegedTabProps {
+  privilege: string;
+  children: React.ReactNode;
+}
+
+// Carbon's TabList passes a ref to each child for keyboard navigation, and UserHasAccess cannot take a ref.
+// This wrapper forwards the ref to the Tab inside UserHasAccess.
+const PrivilegedTab = forwardRef<HTMLButtonElement, PrivilegedTabProps>(({ privilege, children }, ref) => (
+  <UserHasAccess privilege={privilege}>
+    <Tab ref={ref}>{children}</Tab>
+  </UserHasAccess>
+));
 
 export function BillingDashboard() {
   const { t } = useTranslation();
-  const [selectedDate, setSelectedDate] = useState<string>(dayjs().startOf('day').format(omrsDateFormat));
-
-  const params = useParams();
-
-  useEffect(() => {
-    if (params.date) {
-      setSelectedDate(dayjs(params.date).startOf('day').format(omrsDateFormat));
-    }
-  }, [params.date]);
+  const [selectedIndex, setSelectedIndex] = useState(0);
 
   return (
-    <SelectedDateContext.Provider value={{ selectedDate, setSelectedDate }}>
-      <BillingHeader title={t('home', 'Home')} />
+    <>
+      <BillingHeader title={t('billing', 'Billing')} />
+      {/* Metrics are scoped to the selected day and fetched with server-side date filters (billing >= 2.5.0) */}
       <MetricsCards />
-      <section className={styles.billsTableContainer}>
-        <BillsTable />
-      </section>
-    </SelectedDateContext.Provider>
+      <Tabs selectedIndex={selectedIndex} onChange={({ selectedIndex }) => setSelectedIndex(selectedIndex)}>
+        <TabList aria-label={t('billingTabs', 'Billing tabs')} className={styles.tabList} contained>
+          <Tab>{t('bills', 'Bills')}</Tab>
+          <PrivilegedTab privilege={VIEW_BILL_REFUNDS_PRIVILEGE}>{t('refunds', 'Refunds')}</PrivilegedTab>
+          <PrivilegedTab privilege={VIEW_BILL_DISCOUNTS_PRIVILEGE}>{t('discounts', 'Discounts')}</PrivilegedTab>
+        </TabList>
+        {/* Render the refund and discount lists only when their tab is selected so hidden tabs do not fetch their data */}
+        <TabPanels>
+          <TabPanel>
+            <section className={styles.billsTableContainer}>
+              <BillsTable isSelected={selectedIndex === 0} />
+            </section>
+          </TabPanel>
+          <TabPanel>
+            {selectedIndex === 1 && (
+              <UserHasAccess privilege={VIEW_BILL_REFUNDS_PRIVILEGE}>
+                <RefundRequests />
+              </UserHasAccess>
+            )}
+          </TabPanel>
+          <TabPanel>
+            {selectedIndex === 2 && (
+              <UserHasAccess privilege={VIEW_BILL_DISCOUNTS_PRIVILEGE}>
+                <DiscountRequests />
+              </UserHasAccess>
+            )}
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
+    </>
   );
 }

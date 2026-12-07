@@ -1,5 +1,9 @@
-import { calculateTotalAmount, convertToCurrency } from '../helpers';
-import { type MappedBill } from '../types';
+import { useMemo } from 'react';
+import dayjs from 'dayjs';
+import { useOpenmrsFetchAll } from '@openmrs/esm-framework';
+import { apiBasePath, omrsDateFormat } from '../constants';
+import { mapBillProperties } from '../billing.resource';
+import { BillStatus, type MappedBill, type PatientInvoice } from '../types';
 
 /**
  * A custom hook for calculating bill metrics.
@@ -7,15 +11,14 @@ import { type MappedBill } from '../types';
  * This hook takes in an array of bills and calculates the total amount for different
  * bill statuses (cumulative, pending, paid) using provided helper functions.
  *
- * @param {Array<Object>} bills - An array of bill objects. Each bill object should have a `status` and `lineItems` properties.
+ * @param {Array<MappedBill>} bills - An array of mapped bills. Each bill object should have a `status` and `totalAmount` property.
  *
  * @returns {{
- *   cumulativeBills: string,
- *   pendingBills: string,
- *   paidBills: string
+ *   cumulativeBills: number,
+ *   pendingBills: number,
+ *   paidBills: number
  * }}
  */
-
 export const useBillMetrics = (bills: Array<MappedBill>) => {
   const { paidTotal, pendingTotal, cumulativeTotal } = calculateBillTotals(bills);
   return {
@@ -31,15 +34,46 @@ const calculateBillTotals = (bills: Array<MappedBill>) => {
   let cumulativeTotal = 0;
 
   bills.forEach((bill) => {
-    if (bill?.status === 'PAID') {
-      paidTotal += bill?.totalAmount;
-    } else if (bill?.status === 'PENDING') {
-      pendingTotal += bill?.totalAmount;
+    if (bill?.status === BillStatus.PAID) {
+      paidTotal += bill?.totalAmount ?? 0;
+    } else if (bill?.status === BillStatus.PENDING) {
+      pendingTotal += bill?.totalAmount ?? 0;
     }
-    cumulativeTotal += bill?.totalAmount; // Add to cumulative total regardless of status
+    cumulativeTotal += bill?.totalAmount ?? 0; // Add to cumulative total regardless of status
   });
 
   return { paidTotal, pendingTotal, cumulativeTotal };
 };
 
 export default calculateBillTotals;
+
+/**
+ * Fetches only the bills inside the given date range from the server and computes the
+ * dashboard metrics from them. The date filtering happens server-side via the billing
+ * module's `startDate`/`endDate` query params (requires billing >= 2.5.0), so the
+ * complete bill history is never downloaded.
+ *
+ * @param startDate - inclusive start of the range (the server filters by day boundaries)
+ * @param endDate - inclusive end of the range
+ */
+export const useBillMetricsForRange = (startDate: Date, endDate: Date) => {
+  const url =
+    `${apiBasePath}bill?startDate=${encodeURIComponent(dayjs(startDate).startOf('day').format(omrsDateFormat))}` +
+    `&endDate=${encodeURIComponent(dayjs(endDate).endOf('day').format(omrsDateFormat))}` +
+    `&v=custom:(uuid,status,total,amountAfterDiscount,dateCreated,patient:(uuid,display))`;
+
+  const { data, error, isLoading, isValidating, mutate } = useOpenmrsFetchAll<PatientInvoice>(url);
+
+  const bills = useMemo(() => (data ?? []).map((bill) => mapBillProperties(bill)), [data]);
+  const metrics = useMemo(() => calculateBillTotals(bills), [bills]);
+
+  return {
+    cumulativeBills: metrics.cumulativeTotal,
+    pendingBills: metrics.pendingTotal,
+    paidBills: metrics.paidTotal,
+    error,
+    isLoading,
+    isValidating,
+    mutate,
+  };
+};

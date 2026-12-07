@@ -2,11 +2,11 @@ import { Modal, ModalBody, ModalFooter, Button, InlineLoading } from '@carbon/re
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from '../billable-commodities/charge-items-form.scss';
-import { apiBasePath, handleMutate } from '../constants';
 import { deleteBillableCommodity } from '../billable-services/billable-service.resource';
 import { showSnackbar } from '@openmrs/esm-framework';
+import { type BillableCommodity } from '../types';
 
-export const DeleteBillableCommodity: React.FC<{ deletingItem?: any; onClose: () => void }> = ({
+export const DeleteBillableCommodity: React.FC<{ deletingItem?: BillableCommodity; onClose: () => void }> = ({
   onClose,
   deletingItem,
 }) => {
@@ -19,8 +19,7 @@ export const DeleteBillableCommodity: React.FC<{ deletingItem?: any; onClose: ()
 
     setIsDeleting(true);
     try {
-      await deleteBillableCommodity(deletingItem.uuid);
-      handleMutate(`${apiBasePath}cashierItemPrice`);
+      await deleteBillableCommodity(deletingItem.uuid, `Deleted by user from the billable commodities catalog`);
 
       showSnackbar({
         isLowContrast: true,
@@ -47,7 +46,7 @@ export const DeleteBillableCommodity: React.FC<{ deletingItem?: any; onClose: ()
       <ModalBody>
         <span className={styles.deleteText}>
           {t('deleteBillableCommodityConfirm', 'Are you sure you want to delete the billable commodity')}{' '}
-          <strong>{deletingItem?.item}</strong>?
+          <strong>{deletingItem?.name || deletingItem?.item}</strong>?
         </span>
       </ModalBody>
       <ModalFooter>
