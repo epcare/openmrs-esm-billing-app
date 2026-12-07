@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { FormProvider, useForm } from 'react-hook-form';
 import type { PaymentFormValue } from '../payments.component';
 import { usePaymentModes } from '../payment.resource';
@@ -167,7 +167,10 @@ describe('PaymentForm Component', () => {
     const amountInput = screen.getByPlaceholderText(/enter amount/i) as HTMLInputElement;
 
     await user.type(amountInput, '10.50');
-    expect(amountInput.value).toBe('10.5');
+    // The controlled value normalizes '10.50' to 10.5 via Number(value); under
+    // @testing-library/react 16 the jsdom repaint of the input can lag one tick,
+    // so wait for the commit rather than asserting synchronously.
+    await waitFor(() => expect(amountInput.value).toBe('10.5'));
   });
 
   it('should not auto-focus reference number input on mount', () => {
