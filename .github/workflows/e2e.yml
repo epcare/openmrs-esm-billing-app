@@ -62,9 +62,9 @@ jobs:
 
       - name: 📝 Capture Server Logs
         if: always()
-        uses: openmrs/openmrs-contrib-gha-workflows/.github/actions/capture-docker-logs@main
-        with:
-          dest: './logs'
+        run: |
+          mkdir -p ./logs
+          for c in $(docker ps -a --format '{{.Names}}'); do docker logs "$c" > "./logs/$c.log" 2>&1 || true; done
 
       - name: 📤 Upload Logs as Artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
