@@ -62,7 +62,10 @@ export interface PaymentMode extends OpenmrsResource {
 export const usePaymentModes = () => {
   const url = `${apiBasePath}paymentMode`;
 
-  const { data, error, isLoading, mutate } = useSWR<{ data: { results: PaymentMode[] } }>(url, openmrsFetch);
+  const { data, error, isLoading, isValidating, mutate } = useSWR<{ data: { results: PaymentMode[] } }>(
+    url,
+    openmrsFetch,
+  );
   const sortedPaymentModes = data?.data.results
     ? [...data.data.results].sort((a, b) => a.name.localeCompare(b.name))
     : [];
@@ -71,6 +74,7 @@ export const usePaymentModes = () => {
     paymentModes: sortedPaymentModes as PaymentMode[],
     error,
     isLoadingPaymentModes: isLoading,
+    isValidating,
     mutate,
   };
 };

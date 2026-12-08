@@ -74,6 +74,7 @@ const setupMocks = () => {
     paymentModes: mockPaymentModes,
     error: null,
     isLoadingPaymentModes: false,
+    isValidating: false,
     mutate: vi.fn(),
   });
   mockUseServiceTypes.mockReturnValue({ serviceTypes: mockServiceTypes, error: false, isLoadingServiceTypes: false });

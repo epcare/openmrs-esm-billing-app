@@ -1,7 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Button,
   DataTable,
+  InlineLoading,
+  Layer,
+  Pagination,
+  Search,
   Table,
   TableBody,
   TableCell,
@@ -9,22 +14,47 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Tile,
 } from '@carbon/react';
 import { Add } from '@carbon/react/icons';
-import { useTranslation } from 'react-i18next';
 import {
-  CardHeader,
+  EmptyCard,
   getCoreTranslation,
+  isDesktop,
   openmrsFetch,
   restBaseUrl,
   showModal,
   showSnackbar,
+  useConfig,
+  useLayoutType,
+  usePagination,
 } from '@openmrs/esm-framework';
-import styles from './cash-point-configuration.scss';
+import { type BillingConfig } from '../../config-schema';
+import styles from '../billable-services.scss';
+
+interface CashPoint {
+  uuid: string;
+  name: string;
+  location?: { display: string } | null;
+}
+
+interface FilterableTableHeaderProps {
+  handleSearch: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  handleAddCashPoint: () => void;
+  responsiveSize: 'sm' | 'md' | 'lg';
+  t: (key: string, fallback: string) => string;
+}
 
 const CashPointConfiguration: React.FC = () => {
   const { t } = useTranslation();
-  const [cashPoints, setCashPoints] = useState([]);
+  const layout = useLayoutType();
+  const { pageSize: configuredPageSize } = useConfig<BillingConfig>();
+  const [cashPoints, setCashPoints] = useState<Array<CashPoint>>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [searchString, setSearchString] = useState('');
+  const pageSizes = [10, 20, 30, 40, 50];
+  const [pageSize, setPageSize] = useState(configuredPageSize ?? 10);
+  const responsiveSize = isDesktop(layout) ? 'lg' : 'sm';
 
   const fetchCashPoints = useCallback(async () => {
     try {
@@ -37,6 +67,8 @@ const CashPointConfiguration: React.FC = () => {
         kind: 'error',
         isLowContrast: false,
       });
+    } finally {
+      setIsLoading(false);
     }
   }, [t]);
 
@@ -51,58 +83,154 @@ const CashPointConfiguration: React.FC = () => {
     });
   };
 
-  const rowData = cashPoints.map((point) => ({
-    id: point.uuid,
-    name: point.name,
-    uuid: point.uuid,
-    location: point.location ? point.location.display : 'None',
-  }));
-
   const headerData = [
     { key: 'name', header: t('name', 'Name') },
-    { key: 'uuid', header: t('uuid', 'UUID') },
     { key: 'location', header: t('location', 'Location') },
   ];
 
+  const searchResults: Array<CashPoint> = useMemo(() => {
+    const trimmedSearch = searchString.trim().toLowerCase();
+    if (!trimmedSearch) {
+      return cashPoints;
+    }
+    return cashPoints.filter((point) =>
+      [point.name, point.location?.display ?? ''].some((value) => value.toLowerCase().includes(trimmedSearch)),
+    );
+  }, [cashPoints, searchString]);
+
+  const { paginated, goTo, results, currentPage } = usePagination<CashPoint>(searchResults, pageSize);
+
+  const rowData = results.map((point) => ({
+    id: point.uuid,
+    name: point.name,
+    location: point.location ? point.location.display : 'None',
+  }));
+
+  const handleSearch = useCallback(
+    (e) => {
+      goTo(1);
+      setSearchString(e.target.value);
+    },
+    [goTo, setSearchString],
+  );
+
+  if (isLoading) {
+    return (
+      <InlineLoading
+        status="active"
+        iconDescription={getCoreTranslation('loading')}
+        description={t('loading', 'Loading data') + '...'}
+      />
+    );
+  }
+
+  if (cashPoints.length === 0) {
+    return (
+      <EmptyCard
+        displayText={t('cashPoints__lower', 'cash points')}
+        headerTitle={t('cashPointConfiguration', 'Cash point configuration')}
+        launchForm={handleAddCashPoint}
+      />
+    );
+  }
+
   return (
-    <div className={styles.container}>
-      <div className={styles.card}>
-        <CardHeader title={t('cashPointHistory', 'Cash point history')}>
-          <Button renderIcon={Add} onClick={handleAddCashPoint} kind="ghost">
-            {t('addNewCashPoint', 'Add new cash point')}
-          </Button>
-        </CardHeader>
-        <div>
-          <DataTable rows={rowData} headers={headerData} isSortable size="lg">
-            {({ rows, headers, getTableProps, getHeaderProps, getRowProps }) => (
-              <TableContainer>
-                <Table className={styles.table} {...getTableProps()}>
-                  <TableHead>
-                    <TableRow>
-                      {headers.map((header) => (
-                        <TableHeader key={header.key} {...getHeaderProps({ header })}>
-                          {header.header}
-                        </TableHeader>
-                      ))}
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {rows.map((row) => (
-                      <TableRow key={row.id} {...getRowProps({ row })}>
-                        {row.cells.map((cell) => (
-                          <TableCell key={cell.id}>{cell.value}</TableCell>
-                        ))}
-                      </TableRow>
+    <div className={styles.serviceContainer}>
+      <FilterableTableHeader
+        handleSearch={handleSearch}
+        handleAddCashPoint={handleAddCashPoint}
+        responsiveSize={responsiveSize}
+        t={t}
+      />
+      <DataTable
+        isSortable
+        rows={rowData}
+        headers={headerData}
+        overflowMenuOnHover={isDesktop(layout)}
+        size={responsiveSize}
+        useZebraStyles={rowData?.length > 1}>
+        {({ rows, headers, getHeaderProps, getRowProps, getTableProps }) => (
+          <TableContainer>
+            <Table {...getTableProps()} aria-label={t('cashPointsList', 'Cash points list')}>
+              <TableHead>
+                <TableRow>
+                  {headers.map((header) => (
+                    <TableHeader key={header.key} {...getHeaderProps({ header })}>
+                      {header.header}
+                    </TableHeader>
+                  ))}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {rows.map((row) => (
+                  <TableRow key={row.id} {...getRowProps({ row })}>
+                    {row.cells.map((cell) => (
+                      <TableCell key={cell.id}>{cell.value}</TableCell>
                     ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            )}
-          </DataTable>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+      </DataTable>
+      {searchResults?.length === 0 && (
+        <div className={styles.filterEmptyState}>
+          <Layer level={0}>
+            <Tile className={styles.filterEmptyStateTile}>
+              <p className={styles.filterEmptyStateContent}>
+                {t('noMatchingCashPointsToDisplay', 'No matching cash points to display')}
+              </p>
+              <p className={styles.filterEmptyStateHelper}>{t('checkFilters', 'Check the filters above')}</p>
+            </Tile>
+          </Layer>
         </div>
-      </div>
+      )}
+      {paginated && (
+        <Pagination
+          forwardText={t('nextPage', 'Next page')}
+          backwardText={t('previousPage', 'Previous page')}
+          page={currentPage}
+          pageSize={pageSize}
+          pageSizes={pageSizes}
+          totalItems={searchResults?.length}
+          className={styles.pagination}
+          size={responsiveSize}
+          onChange={({ pageSize: newPageSize, page: newPage }) => {
+            if (newPageSize !== pageSize) {
+              setPageSize(newPageSize);
+            }
+            if (newPage !== currentPage) {
+              goTo(newPage);
+            }
+          }}
+        />
+      )}
     </div>
   );
 };
+
+function FilterableTableHeader({ handleSearch, handleAddCashPoint, responsiveSize, t }: FilterableTableHeaderProps) {
+  return (
+    <>
+      <div className={styles.headerContainer}>
+        <div>
+          <h4>{t('cashPointConfiguration', 'Cash point configuration')}</h4>
+        </div>
+      </div>
+      <div className={styles.actionsContainer}>
+        <Search
+          labelText=""
+          placeholder={t('filterTable', 'Filter table')}
+          onChange={handleSearch}
+          size={responsiveSize}
+        />
+        <Button renderIcon={Add} onClick={handleAddCashPoint} kind="primary" size={responsiveSize}>
+          {t('addNewCashPoint', 'Add new cash point')}
+        </Button>
+      </div>
+    </>
+  );
+}
 
 export default CashPointConfiguration;
