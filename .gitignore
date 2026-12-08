@@ -88,3 +88,6 @@ e2e/storageState.json
 
 # Project-specific settings for IDEs e.g JetBrains
 .idea/*
+
+# Visual Studio
+.vs/
