@@ -1,0 +1,48 @@
+@use '@carbon/layout';
+@use '@carbon/type';
+
+.banner {
+  margin: layout.$spacing-03 0 layout.$spacing-05;
+  padding: layout.$spacing-04 layout.$spacing-05;
+  background: var(--cds-layer);
+  border-left: 4px solid var(--cds-border-warning, #f1c21b);
+}
+
+.title {
+  @include type.type-style('heading-compact-01');
+  margin: 0 0 layout.$spacing-02;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.listItem {
+  @include type.type-style('body-compact-01');
+  align-items: baseline;
+  display: flex;
+  gap: layout.$spacing-05;
+  padding: layout.$spacing-02 0;
+}
+
+.billLink {
+  min-width: 10rem;
+}
+
+.billDate {
+  flex: 1;
+}
+
+.billAmount {
+  font-variant-numeric: tabular-nums;
+}
+
+.totalOutstanding {
+  @include type.type-style('heading-compact-01');
+  border-top: 1px solid var(--cds-border-subtle);
+  margin: layout.$spacing-03 0 0;
+  padding-top: layout.$spacing-03;
+  text-align: right;
+}

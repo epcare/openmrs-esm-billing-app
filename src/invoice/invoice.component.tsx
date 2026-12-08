@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { InlineLoading, MenuItem, MenuButton } from '@carbon/react';
 import { useParams } from 'react-router-dom';
 import { useReactToPrint } from 'react-to-print';
@@ -23,6 +23,7 @@ import Payments from './payments/payments.component';
 import PrintReceipt from './printable-invoice/print-receipt.component';
 import PrintableInvoice from './printable-invoice/printable-invoice.component';
 import PrintablePendingBills from './printable-invoice/printable-pending-bills.component';
+import OutstandingBillsBanner from './outstanding-bills-banner.component';
 import PrintableVisitInvoice, { visitInvoiceNumber } from './printable-invoice/printable-visit-invoice.component';
 import { BillDiscountStatus, BillStatus, RefundStatus } from '../types';
 import DiscountsTable from '../discounts/discounts-table.component';
@@ -65,6 +66,10 @@ const Invoice: React.FC = () => {
     isLoading: isLoadingPendingBills,
     mutate: mutatePendingBills,
   } = useBills(patientUuid, BillStatus.PENDING);
+  const otherPendingBills = useMemo(
+    () => pendingBills.filter((pending) => pending.uuid !== billUuid),
+    [pendingBills, billUuid],
+  );
   const [isPrinting, setIsPrinting] = useState(false);
   const [isPrintingPendingBills, setIsPrintingPendingBills] = useState(false);
   const [isPrintingVisitInvoice, setIsPrintingVisitInvoice] = useState(false);
@@ -316,6 +321,9 @@ const Invoice: React.FC = () => {
   return (
     <div className={styles.invoiceContainer}>
       {patient && patientUuid && <ExtensionSlot name="patient-header-slot" state={{ patient, patientUuid }} />}
+      {patient && patientUuid && otherPendingBills.length > 0 && (
+        <OutstandingBillsBanner bills={otherPendingBills} patientUuid={patientUuid} />
+      )}
       <div className={styles.actionsContainer}>
         {isValidating && (
           <span>
