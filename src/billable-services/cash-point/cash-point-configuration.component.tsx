@@ -135,77 +135,79 @@ const CashPointConfiguration: React.FC = () => {
   }
 
   return (
-    <div className={styles.serviceContainer}>
-      <FilterableTableHeader
-        handleSearch={handleSearch}
-        handleAddCashPoint={handleAddCashPoint}
-        responsiveSize={responsiveSize}
-        t={t}
-      />
-      <DataTable
-        isSortable
-        rows={rowData}
-        headers={headerData}
-        overflowMenuOnHover={isDesktop(layout)}
-        size={responsiveSize}
-        useZebraStyles={rowData?.length > 1}>
-        {({ rows, headers, getHeaderProps, getRowProps, getTableProps }) => (
-          <TableContainer>
-            <Table {...getTableProps()} aria-label={t('cashPointsList', 'Cash points list')}>
-              <TableHead>
-                <TableRow>
-                  {headers.map((header) => (
-                    <TableHeader key={header.key} {...getHeaderProps({ header })}>
-                      {header.header}
-                    </TableHeader>
-                  ))}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {rows.map((row) => (
-                  <TableRow key={row.id} {...getRowProps({ row })}>
-                    {row.cells.map((cell) => (
-                      <TableCell key={cell.id}>{cell.value}</TableCell>
+    <div className={styles.standaloneConfigPage}>
+      <div className={styles.serviceContainer}>
+        <FilterableTableHeader
+          handleSearch={handleSearch}
+          handleAddCashPoint={handleAddCashPoint}
+          responsiveSize={responsiveSize}
+          t={t}
+        />
+        <DataTable
+          isSortable
+          rows={rowData}
+          headers={headerData}
+          overflowMenuOnHover={isDesktop(layout)}
+          size={responsiveSize}
+          useZebraStyles={rowData?.length > 1}>
+          {({ rows, headers, getHeaderProps, getRowProps, getTableProps }) => (
+            <TableContainer>
+              <Table {...getTableProps()} aria-label={t('cashPointsList', 'Cash points list')}>
+                <TableHead>
+                  <TableRow>
+                    {headers.map((header) => (
+                      <TableHeader key={header.key} {...getHeaderProps({ header })}>
+                        {header.header}
+                      </TableHeader>
                     ))}
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                </TableHead>
+                <TableBody>
+                  {rows.map((row) => (
+                    <TableRow key={row.id} {...getRowProps({ row })}>
+                      {row.cells.map((cell) => (
+                        <TableCell key={cell.id}>{cell.value}</TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </DataTable>
+        {searchResults?.length === 0 && (
+          <div className={styles.filterEmptyState}>
+            <Layer level={0}>
+              <Tile className={styles.filterEmptyStateTile}>
+                <p className={styles.filterEmptyStateContent}>
+                  {t('noMatchingCashPointsToDisplay', 'No matching cash points to display')}
+                </p>
+                <p className={styles.filterEmptyStateHelper}>{t('checkFilters', 'Check the filters above')}</p>
+              </Tile>
+            </Layer>
+          </div>
         )}
-      </DataTable>
-      {searchResults?.length === 0 && (
-        <div className={styles.filterEmptyState}>
-          <Layer level={0}>
-            <Tile className={styles.filterEmptyStateTile}>
-              <p className={styles.filterEmptyStateContent}>
-                {t('noMatchingCashPointsToDisplay', 'No matching cash points to display')}
-              </p>
-              <p className={styles.filterEmptyStateHelper}>{t('checkFilters', 'Check the filters above')}</p>
-            </Tile>
-          </Layer>
-        </div>
-      )}
-      {paginated && (
-        <Pagination
-          forwardText={t('nextPage', 'Next page')}
-          backwardText={t('previousPage', 'Previous page')}
-          page={currentPage}
-          pageSize={pageSize}
-          pageSizes={pageSizes}
-          totalItems={searchResults?.length}
-          className={styles.pagination}
-          size={responsiveSize}
-          onChange={({ pageSize: newPageSize, page: newPage }) => {
-            if (newPageSize !== pageSize) {
-              setPageSize(newPageSize);
-            }
-            if (newPage !== currentPage) {
-              goTo(newPage);
-            }
-          }}
-        />
-      )}
+        {paginated && (
+          <Pagination
+            forwardText={t('nextPage', 'Next page')}
+            backwardText={t('previousPage', 'Previous page')}
+            page={currentPage}
+            pageSize={pageSize}
+            pageSizes={pageSizes}
+            totalItems={searchResults?.length}
+            className={styles.pagination}
+            size={responsiveSize}
+            onChange={({ pageSize: newPageSize, page: newPage }) => {
+              if (newPageSize !== pageSize) {
+                setPageSize(newPageSize);
+              }
+              if (newPage !== currentPage) {
+                goTo(newPage);
+              }
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 };

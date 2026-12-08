@@ -24,6 +24,16 @@
     border-bottom: none;
   }
 }
+
+// Standalone config pages (cash points, payment modes) match the effective
+// inset of the services band inside the billables config tabs, so moving
+// between the tabbed view and these pages does not shift the layout. The tab
+// page nests three 1rem insets (tabs container margin + Carbon tab panel
+// padding + dashboard wrapper margin) = 48px per side.
+.standaloneConfigPage {
+  margin: layout.$spacing-09;
+}
+
 .left-justified-items {
   display: flex;
   flex-direction: row;

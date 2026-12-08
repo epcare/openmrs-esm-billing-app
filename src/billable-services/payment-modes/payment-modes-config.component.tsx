@@ -129,103 +129,105 @@ const PaymentModesConfig: React.FC = () => {
   }
 
   return (
-    <div className={styles.serviceContainer}>
-      <FilterableTableHeader
-        handleSearch={handleSearch}
-        isValidating={isValidating}
-        handleAddPaymentMode={handleAddPaymentMode}
-        responsiveSize={responsiveSize}
-        t={t}
-      />
-      <DataTable
-        isSortable
-        rows={rowData}
-        headers={headerData}
-        overflowMenuOnHover={isDesktop(layout)}
-        size={responsiveSize}
-        useZebraStyles={rowData?.length > 1}>
-        {({ rows, headers, getHeaderProps, getRowProps, getTableProps }) => (
-          <TableContainer>
-            <Table {...getTableProps()} aria-label={t('paymentModesList', 'Payment modes list')}>
-              <TableHead>
-                <TableRow>
-                  {headers.map((header) => (
-                    <TableHeader key={header.key} {...getHeaderProps({ header })}>
-                      {header.header}
-                    </TableHeader>
-                  ))}
-                  <TableHeader aria-label={getCoreTranslation('actions')} />
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {rows.map((row) => (
-                  <TableRow key={row.id} {...getRowProps({ row })}>
-                    {row.cells.map((cell) => (
-                      <TableCell key={cell.id}>{cell.value}</TableCell>
-                    ))}
-                    <TableCell className="cds--table-column-menu">
-                      <OverflowMenu size="lg" flipped>
-                        <OverflowMenuItem
-                          className={styles.menuItem}
-                          itemText={getCoreTranslation('edit')}
-                          onClick={() => {
-                            const selected = paymentModes.find((p) => p.uuid === row.id);
-                            if (selected) {
-                              handleEditPaymentMode(selected);
-                            }
-                          }}
-                        />
-                        <OverflowMenuItem
-                          className={styles.menuItem}
-                          itemText={getCoreTranslation('delete')}
-                          onClick={() => {
-                            const selected = paymentModes.find((p) => p.uuid === row.id);
-                            if (selected) {
-                              handleDeletePaymentMode(selected);
-                            }
-                          }}
-                        />
-                      </OverflowMenu>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        )}
-      </DataTable>
-      {searchResults?.length === 0 && (
-        <div className={styles.filterEmptyState}>
-          <Layer level={0}>
-            <Tile className={styles.filterEmptyStateTile}>
-              <p className={styles.filterEmptyStateContent}>
-                {t('noMatchingPaymentModesToDisplay', 'No matching payment modes to display')}
-              </p>
-              <p className={styles.filterEmptyStateHelper}>{t('checkFilters', 'Check the filters above')}</p>
-            </Tile>
-          </Layer>
-        </div>
-      )}
-      {paginated && (
-        <Pagination
-          forwardText={t('nextPage', 'Next page')}
-          backwardText={t('previousPage', 'Previous page')}
-          page={currentPage}
-          pageSize={pageSize}
-          pageSizes={pageSizes}
-          totalItems={searchResults?.length}
-          className={styles.pagination}
-          size={responsiveSize}
-          onChange={({ pageSize: newPageSize, page: newPage }) => {
-            if (newPageSize !== pageSize) {
-              setPageSize(newPageSize);
-            }
-            if (newPage !== currentPage) {
-              goTo(newPage);
-            }
-          }}
+    <div className={styles.standaloneConfigPage}>
+      <div className={styles.serviceContainer}>
+        <FilterableTableHeader
+          handleSearch={handleSearch}
+          isValidating={isValidating}
+          handleAddPaymentMode={handleAddPaymentMode}
+          responsiveSize={responsiveSize}
+          t={t}
         />
-      )}
+        <DataTable
+          isSortable
+          rows={rowData}
+          headers={headerData}
+          overflowMenuOnHover={isDesktop(layout)}
+          size={responsiveSize}
+          useZebraStyles={rowData?.length > 1}>
+          {({ rows, headers, getHeaderProps, getRowProps, getTableProps }) => (
+            <TableContainer>
+              <Table {...getTableProps()} aria-label={t('paymentModesList', 'Payment modes list')}>
+                <TableHead>
+                  <TableRow>
+                    {headers.map((header) => (
+                      <TableHeader key={header.key} {...getHeaderProps({ header })}>
+                        {header.header}
+                      </TableHeader>
+                    ))}
+                    <TableHeader aria-label={getCoreTranslation('actions')} />
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {rows.map((row) => (
+                    <TableRow key={row.id} {...getRowProps({ row })}>
+                      {row.cells.map((cell) => (
+                        <TableCell key={cell.id}>{cell.value}</TableCell>
+                      ))}
+                      <TableCell className="cds--table-column-menu">
+                        <OverflowMenu size="lg" flipped>
+                          <OverflowMenuItem
+                            className={styles.menuItem}
+                            itemText={getCoreTranslation('edit')}
+                            onClick={() => {
+                              const selected = paymentModes.find((p) => p.uuid === row.id);
+                              if (selected) {
+                                handleEditPaymentMode(selected);
+                              }
+                            }}
+                          />
+                          <OverflowMenuItem
+                            className={styles.menuItem}
+                            itemText={getCoreTranslation('delete')}
+                            onClick={() => {
+                              const selected = paymentModes.find((p) => p.uuid === row.id);
+                              if (selected) {
+                                handleDeletePaymentMode(selected);
+                              }
+                            }}
+                          />
+                        </OverflowMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </DataTable>
+        {searchResults?.length === 0 && (
+          <div className={styles.filterEmptyState}>
+            <Layer level={0}>
+              <Tile className={styles.filterEmptyStateTile}>
+                <p className={styles.filterEmptyStateContent}>
+                  {t('noMatchingPaymentModesToDisplay', 'No matching payment modes to display')}
+                </p>
+                <p className={styles.filterEmptyStateHelper}>{t('checkFilters', 'Check the filters above')}</p>
+              </Tile>
+            </Layer>
+          </div>
+        )}
+        {paginated && (
+          <Pagination
+            forwardText={t('nextPage', 'Next page')}
+            backwardText={t('previousPage', 'Previous page')}
+            page={currentPage}
+            pageSize={pageSize}
+            pageSizes={pageSizes}
+            totalItems={searchResults?.length}
+            className={styles.pagination}
+            size={responsiveSize}
+            onChange={({ pageSize: newPageSize, page: newPage }) => {
+              if (newPageSize !== pageSize) {
+                setPageSize(newPageSize);
+              }
+              if (newPage !== currentPage) {
+                goTo(newPage);
+              }
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 };
