@@ -90,14 +90,6 @@
       "order": 1
     },
     {
-      "name": "billable-services-app-menu-item",
-      "component": "billableServicesAppMenuItem",
-      "slot": "app-menu-item-slot",
-      "meta": {
-        "name": "Billable Services"
-      }
-    },
-    {
       "name": "bill-waiver-left-panel-link",
       "component": "billWaiverLeftPanelLink",
       "slot": "billable-services-left-panel-slot",

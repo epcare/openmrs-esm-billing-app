@@ -3,7 +3,6 @@ import { createDashboard, defineConfigSchema, getAsyncLifecycle, getSyncLifecycl
 import { createLeftPanelLink } from './left-panel-link.component';
 import { createBillableServicesLeftPanelLink } from './billable-services/billable-services-left-panel-link.component';
 import { createBillableServicesLeftPanelMenu } from './billable-services/billable-services-left-panel-menu.component';
-import appMenu from './billable-services/billable-services-menu-item/item.component';
 import BillableServicesCardLink from './billable-services-admin-card-link.component';
 import VisitAttributeTags from './invoice/payments/visit-tags/visit-attribute.component';
 import PaymentStatusTag from './payment-status-tag/payment-status-tag.component';
@@ -34,9 +33,6 @@ export function startupApp() {
 
 // t('billingHistory', 'Billing History')
 export const billingSummaryDashboardLink = getSyncLifecycle(createDashboard(dashboardMeta), options);
-
-// t('billableServices', 'Billable services')
-export const billableServicesAppMenuItem = getSyncLifecycle(appMenu, options);
 
 export const billableServicesCardLink = getSyncLifecycle(BillableServicesCardLink, options);
 
