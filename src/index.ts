@@ -97,6 +97,7 @@ export const billableServicesLeftPanelLink = getSyncLifecycle(
     title: 'billableServices',
     path: '',
     icon: Wallet,
+    privilege: 'View Billable Services Admin',
   }),
   options,
 );
@@ -108,7 +109,7 @@ export const billWaiverLeftPanelLink = getSyncLifecycle(
     title: 'billWaiver',
     path: 'waive-bill',
     icon: Money,
-    privilege: 'coreapps.systemAdministration',
+    privilege: 'Manage Bill Discounts',
   }),
   options,
 );
@@ -120,6 +121,7 @@ export const billingReportsLeftPanelLink = getSyncLifecycle(
     title: 'billReports',
     path: 'bill-report',
     icon: ReportData,
+    privilege: 'View Billing Reports',
   }),
   options,
 );
@@ -131,7 +133,7 @@ export const billingSettingsLeftPanelMenu = getSyncLifecycle(
   createBillableServicesLeftPanelMenu({
     title: 'billingSettings',
     icon: Settings,
-    privilege: 'coreapps.systemAdministration',
+    privilege: 'View Billable Services Admin',
     items: [
       {
         name: 'cash-point-config',
