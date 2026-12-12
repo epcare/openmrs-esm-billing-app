@@ -19,16 +19,36 @@ const BillableServiceHome: React.FC = () => {
 
   useLeftNav({ name: 'billable-services-left-panel-slot', basePath });
 
+  // Only the configuration routes are administrator-only. The waiver and
+  // reports routes must stay reachable by their own gate owners (Manage Bill
+  // Discounts / View Billing Reports) — gating the whole page locked every
+  // other role out of them.
+  const adminOnly = (element: React.ReactNode) =>
+    billableServicesManagement.privilege ? (
+      <UserHasAccess
+        privilege={billableServicesManagement.privilege}
+        fallback={
+          <ErrorState
+            headerTitle={t('billingAdministration', 'Billing administration')}
+            error={{ response: { status: 403, statusText: 'Forbidden' } }}
+          />
+        }>
+        {element}
+      </UserHasAccess>
+    ) : (
+      element
+    );
+
   const pageContent = (
     <BrowserRouter basename={basePath}>
       <div className={styles.pageWrapper}>
         <main className={classNames(styles.pageContent, { [styles.hasLeftNav]: isDesktop(layout) })}>
           <BillingHeader title={t('billingAdministration', 'Billing administration')} />
           <Routes>
-            <Route path="/" element={<BillablesConfigurationTabs />} />
-            <Route path="/billable-commodities" element={<BillablesConfigurationTabs />} />
-            <Route path="/cash-point-config" element={<CashPointConfiguration />} />
-            <Route path="/payment-modes-config" element={<PaymentModesConfig />} />
+            <Route path="/" element={adminOnly(<BillablesConfigurationTabs />)} />
+            <Route path="/billable-commodities" element={adminOnly(<BillablesConfigurationTabs />)} />
+            <Route path="/cash-point-config" element={adminOnly(<CashPointConfiguration />)} />
+            <Route path="/payment-modes-config" element={adminOnly(<PaymentModesConfig />)} />
             <Route path="/bill-report" element={<BillingReports />} />
             <Route path="/waive-bill" element={<BillWaiver />} />
           </Routes>
@@ -37,22 +57,7 @@ const BillableServiceHome: React.FC = () => {
     </BrowserRouter>
   );
 
-  if (!billableServicesManagement.privilege) {
-    return pageContent;
-  }
-
-  return (
-    <UserHasAccess
-      privilege={billableServicesManagement.privilege}
-      fallback={
-        <ErrorState
-          headerTitle={t('billingAdministration', 'Billing administration')}
-          error={{ response: { status: 403, statusText: 'Forbidden' } }}
-        />
-      }>
-      {pageContent}
-    </UserHasAccess>
-  );
+  return pageContent;
 };
 
 export default BillableServiceHome;

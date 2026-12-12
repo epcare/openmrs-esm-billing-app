@@ -14,12 +14,12 @@ import {
   showSnackbar,
   useConfig,
   usePatient,
-  UserHasAccess,
 } from '@openmrs/esm-framework';
 import { convertToCurrency } from '../helpers';
 import { useBill, useBills, useFacilityName, useVisitBills, useVisitDetails } from '../billing.resource';
 import type { BillingConfig } from '../config-schema';
 import { useBillingConfig } from '../shared/use-billing-config';
+import { useHasPrivileges } from '../shared/use-has-privileges';
 import InvoiceTable from './invoice-table.component';
 import Payments from './payments/payments.component';
 import PrintReceipt from './printable-invoice/print-receipt.component';
@@ -84,8 +84,22 @@ const Invoice: React.FC = () => {
   const onBeforeGetPendingBillsResolve = useRef<(() => void) | null>(null);
   const onBeforeGetVisitInvoiceResolve = useRef<(() => void) | null>(null);
   const { defaultCurrency } = useConfig<BillingConfig>();
-  // Action privileges come from config (invoice.*); empty string = no gate.
+  // Action privileges come from config (invoice.*); empty string = no gate
+  // (action shows to everyone, per the schema descriptions). The hook has the
+  // super-user fail-open semantics the framework's UserHasAccess lacks.
   const actionPrivileges = useBillingConfig().invoice;
+  const canManageItems = useHasPrivileges(
+    ...(actionPrivileges?.manageItems?.privilege ? [actionPrivileges.manageItems.privilege] : []),
+  );
+  const canRequestDiscount = useHasPrivileges(
+    ...(actionPrivileges?.requestDiscount?.privilege ? [actionPrivileges.requestDiscount.privilege] : []),
+  );
+  const canRequestRefund = useHasPrivileges(
+    ...(actionPrivileges?.requestRefund?.privilege ? [actionPrivileges.requestRefund.privilege] : []),
+  );
+  const canDeleteBill = useHasPrivileges(
+    ...(actionPrivileges?.deleteBill?.privilege ? [actionPrivileges.deleteBill.privilege] : []),
+  );
 
   const discounts = (bill?.discounts ?? []).filter((d) => !d.voided);
   const billLevelDiscountExists = discounts.some((d) => !d.lineItemUuid);
@@ -337,52 +351,42 @@ const Invoice: React.FC = () => {
         <MenuButton label={t('actions', 'Actions')} kind="primary">
           {/* Each action mirrors the backend privilege its endpoint demands
               (see ROLE-DESIGN.md); privileges come from config (invoice.*),
-              empty string disables the gate. */}
-          {bill?.status === BillStatus.PENDING && actionPrivileges?.manageItems?.privilege && (
-            <UserHasAccess privilege={actionPrivileges.manageItems.privilege}>
-              <MenuItem
-                label={t('addItemsToBill', 'Add items to bill')}
-                onClick={() =>
-                  launchWorkspace2('billing-form-workspace', {
-                    patientUuid,
-                    billUuid: bill.uuid,
-                    onMutate: refreshBillData,
-                  })
-                }
-              />
-            </UserHasAccess>
+              empty string disables the gate (action shows to everyone). */}
+          {bill?.status === BillStatus.PENDING && canManageItems && (
+            <MenuItem
+              label={t('addItemsToBill', 'Add items to bill')}
+              onClick={() =>
+                launchWorkspace2('billing-form-workspace', {
+                  patientUuid,
+                  billUuid: bill.uuid,
+                  onMutate: refreshBillData,
+                })
+              }
+            />
           )}
-          {showRequestDiscountButton && actionPrivileges?.requestDiscount?.privilege && (
-            <UserHasAccess privilege={actionPrivileges.requestDiscount.privilege}>
-              <MenuItem
-                label={t('requestDiscount', 'Request discount')}
-                disabled={lineItemDiscountExists}
-                onClick={handleRequestDiscount}
-              />
-            </UserHasAccess>
+          {showRequestDiscountButton && canRequestDiscount && (
+            <MenuItem
+              label={t('requestDiscount', 'Request discount')}
+              disabled={lineItemDiscountExists}
+              onClick={handleRequestDiscount}
+            />
           )}
-          {showRequestRefundButton && actionPrivileges?.requestRefund?.privilege && (
-            <UserHasAccess privilege={actionPrivileges.requestRefund.privilege}>
-              <MenuItem
-                label={
-                  activeLineRefundUuids.size > 0
-                    ? `${t('requestRefund', 'Request refund')} (${t('refundInProgressShort', 'refund in progress')})`
-                    : t('requestRefund', 'Request refund')
-                }
-                disabled={activeLineRefundUuids.size > 0}
-                onClick={handleRequestRefund}
-              />
-            </UserHasAccess>
+          {showRequestRefundButton && canRequestRefund && (
+            <MenuItem
+              label={
+                activeLineRefundUuids.size > 0
+                  ? `${t('requestRefund', 'Request refund')} (${t('refundInProgressShort', 'refund in progress')})`
+                  : t('requestRefund', 'Request refund')
+              }
+              disabled={activeLineRefundUuids.size > 0}
+              onClick={handleRequestRefund}
+            />
           )}
-          {bill?.status === BillStatus.PENDING && actionPrivileges?.manageItems?.privilege && (
-            <UserHasAccess privilege={actionPrivileges.manageItems.privilege}>
-              <MenuItem label={t('finalizeBill', 'Finalize bill')} onClick={handleFinalizeBill} />
-            </UserHasAccess>
+          {bill?.status === BillStatus.PENDING && canManageItems && (
+            <MenuItem label={t('finalizeBill', 'Finalize bill')} onClick={handleFinalizeBill} />
           )}
-          {bill?.status === BillStatus.PENDING && actionPrivileges?.deleteBill?.privilege && (
-            <UserHasAccess privilege={actionPrivileges.deleteBill.privilege}>
-              <MenuItem kind="danger" label={t('deleteBill', 'Delete bill')} onClick={handleDeleteBill} />
-            </UserHasAccess>
+          {bill?.status === BillStatus.PENDING && canDeleteBill && (
+            <MenuItem kind="danger" label={t('deleteBill', 'Delete bill')} onClick={handleDeleteBill} />
           )}
           <MenuItem
             label={t('printBill', 'Print bill')}

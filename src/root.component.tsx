@@ -1,13 +1,14 @@
 import React from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ErrorState, UserHasAccess, useConfig } from '@openmrs/esm-framework';
+import { ErrorState, UserHasAccess } from '@openmrs/esm-framework';
+import { useBillingConfig } from './shared/use-billing-config';
 import { BillingDashboard } from './billing-dashboard/billing-dashboard.component';
 import Invoice from './invoice/invoice.component';
 
 const RootComponent: React.FC = () => {
   const { t } = useTranslation();
-  const { billingDashboard } = useConfig();
+  const { billingDashboard } = useBillingConfig();
   const baseName = window.getOpenmrsSpaBase() + 'home/billing';
 
   const routes = (
