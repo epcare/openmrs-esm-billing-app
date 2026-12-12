@@ -14,6 +14,7 @@ import {
   TableRow,
 } from '@carbon/react';
 import { isDesktop, showSnackbar, useConfig, useLayoutType, useSession } from '@openmrs/esm-framework';
+import { useHasPrivileges } from '../shared/use-has-privileges';
 import type { BillingConfig } from '../config-schema';
 import { convertToCurrency } from '../helpers';
 import { actOnRefund } from './refunds.resource';
@@ -38,6 +39,12 @@ const RefundsTable: React.FC<Props> = ({ bill, onMutate }) => {
   const layout = useLayoutType();
   const responsiveSize = isDesktop(layout) ? 'sm' : 'lg';
   const [processingId, setProcessingId] = useState<string | null>(null);
+  // Processing a refund hits the COMPLETED transition — the privilege comes
+  // from config (invoice.processRefund; the framework merges schema defaults
+  // at runtime). Read directly so a missing key (tests) fails open — the
+  // backend still enforces the privilege regardless.
+  const processRefundPrivilege = useConfig<BillingConfig>().invoice?.processRefund?.privilege ?? '';
+  const canProcessRefunds = useHasPrivileges(...(processRefundPrivilege ? [processRefundPrivilege] : []));
 
   const tableHeaders = [
     { header: t('refundItem', 'Item'), key: 'item' },
@@ -74,7 +81,7 @@ const RefundsTable: React.FC<Props> = ({ bill, onMutate }) => {
         amount: convertToCurrency(r.refundAmount, defaultCurrency),
         reason: r.reason,
         status: t(r.status.toLowerCase(), r.status),
-        action: (
+        action: canProcessRefunds ? (
           <Button
             kind="primary"
             size="sm"
@@ -86,9 +93,9 @@ const RefundsTable: React.FC<Props> = ({ bill, onMutate }) => {
               t('processRefund', 'Process refund')
             )}
           </Button>
-        ),
+        ) : null,
       })),
-    [refunds, bill, defaultCurrency, processingId, t, handleProcess],
+    [refunds, bill, defaultCurrency, processingId, t, handleProcess, canProcessRefunds],
   );
 
   if (!refunds || refunds.length === 0) {

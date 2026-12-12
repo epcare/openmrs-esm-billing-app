@@ -14,10 +14,12 @@ import {
   showSnackbar,
   useConfig,
   usePatient,
+  UserHasAccess,
 } from '@openmrs/esm-framework';
 import { convertToCurrency } from '../helpers';
 import { useBill, useBills, useFacilityName, useVisitBills, useVisitDetails } from '../billing.resource';
 import type { BillingConfig } from '../config-schema';
+import { useBillingConfig } from '../shared/use-billing-config';
 import InvoiceTable from './invoice-table.component';
 import Payments from './payments/payments.component';
 import PrintReceipt from './printable-invoice/print-receipt.component';
@@ -82,6 +84,8 @@ const Invoice: React.FC = () => {
   const onBeforeGetPendingBillsResolve = useRef<(() => void) | null>(null);
   const onBeforeGetVisitInvoiceResolve = useRef<(() => void) | null>(null);
   const { defaultCurrency } = useConfig<BillingConfig>();
+  // Action privileges come from config (invoice.*); empty string = no gate.
+  const actionPrivileges = useBillingConfig().invoice;
 
   const discounts = (bill?.discounts ?? []).filter((d) => !d.voided);
   const billLevelDiscountExists = discounts.some((d) => !d.lineItemUuid);
@@ -331,41 +335,54 @@ const Invoice: React.FC = () => {
           </span>
         )}
         <MenuButton label={t('actions', 'Actions')} kind="primary">
-          {bill?.status === BillStatus.PENDING && (
-            <MenuItem
-              label={t('addItemsToBill', 'Add items to bill')}
-              onClick={() =>
-                launchWorkspace2('billing-form-workspace', {
-                  patientUuid,
-                  billUuid: bill.uuid,
-                  onMutate: refreshBillData,
-                })
-              }
-            />
+          {/* Each action mirrors the backend privilege its endpoint demands
+              (see ROLE-DESIGN.md); privileges come from config (invoice.*),
+              empty string disables the gate. */}
+          {bill?.status === BillStatus.PENDING && actionPrivileges?.manageItems?.privilege && (
+            <UserHasAccess privilege={actionPrivileges.manageItems.privilege}>
+              <MenuItem
+                label={t('addItemsToBill', 'Add items to bill')}
+                onClick={() =>
+                  launchWorkspace2('billing-form-workspace', {
+                    patientUuid,
+                    billUuid: bill.uuid,
+                    onMutate: refreshBillData,
+                  })
+                }
+              />
+            </UserHasAccess>
           )}
-          {showRequestDiscountButton && (
-            <MenuItem
-              label={t('requestDiscount', 'Request discount')}
-              disabled={lineItemDiscountExists}
-              onClick={handleRequestDiscount}
-            />
+          {showRequestDiscountButton && actionPrivileges?.requestDiscount?.privilege && (
+            <UserHasAccess privilege={actionPrivileges.requestDiscount.privilege}>
+              <MenuItem
+                label={t('requestDiscount', 'Request discount')}
+                disabled={lineItemDiscountExists}
+                onClick={handleRequestDiscount}
+              />
+            </UserHasAccess>
           )}
-          {showRequestRefundButton && (
-            <MenuItem
-              label={
-                activeLineRefundUuids.size > 0
-                  ? `${t('requestRefund', 'Request refund')} (${t('refundInProgressShort', 'refund in progress')})`
-                  : t('requestRefund', 'Request refund')
-              }
-              disabled={activeLineRefundUuids.size > 0}
-              onClick={handleRequestRefund}
-            />
+          {showRequestRefundButton && actionPrivileges?.requestRefund?.privilege && (
+            <UserHasAccess privilege={actionPrivileges.requestRefund.privilege}>
+              <MenuItem
+                label={
+                  activeLineRefundUuids.size > 0
+                    ? `${t('requestRefund', 'Request refund')} (${t('refundInProgressShort', 'refund in progress')})`
+                    : t('requestRefund', 'Request refund')
+                }
+                disabled={activeLineRefundUuids.size > 0}
+                onClick={handleRequestRefund}
+              />
+            </UserHasAccess>
           )}
-          {bill?.status === BillStatus.PENDING && (
-            <MenuItem label={t('finalizeBill', 'Finalize bill')} onClick={handleFinalizeBill} />
+          {bill?.status === BillStatus.PENDING && actionPrivileges?.manageItems?.privilege && (
+            <UserHasAccess privilege={actionPrivileges.manageItems.privilege}>
+              <MenuItem label={t('finalizeBill', 'Finalize bill')} onClick={handleFinalizeBill} />
+            </UserHasAccess>
           )}
-          {bill?.status === BillStatus.PENDING && (
-            <MenuItem kind="danger" label={t('deleteBill', 'Delete bill')} onClick={handleDeleteBill} />
+          {bill?.status === BillStatus.PENDING && actionPrivileges?.deleteBill?.privilege && (
+            <UserHasAccess privilege={actionPrivileges.deleteBill.privilege}>
+              <MenuItem kind="danger" label={t('deleteBill', 'Delete bill')} onClick={handleDeleteBill} />
+            </UserHasAccess>
           )}
           <MenuItem
             label={t('printBill', 'Print bill')}

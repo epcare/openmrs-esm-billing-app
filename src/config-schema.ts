@@ -111,6 +111,114 @@ export const configSchema = {
         'Privilege required for a user to access the Billable Services management page. Leave empty to allow all users.',
     },
   },
+  billingDashboard: {
+    privilege: {
+      _type: Type.String,
+      _default: '',
+      _description:
+        'Privilege required to open the billing pages (dashboard and invoices) under /home/billing. Leave empty to allow all users.',
+    },
+  },
+  dashboardTabs: {
+    refundRequests: {
+      privilege: {
+        _type: Type.String,
+        _default: 'View Bill Refunds',
+        _description:
+          'Privilege required to see the Refunds tab on the billing dashboard and its refund queue. Leave empty to show it to all users.',
+      },
+    },
+    discountRequests: {
+      privilege: {
+        _type: Type.String,
+        _default: 'View Bill Discounts',
+        _description:
+          'Privilege required to see the Discounts tab on the billing dashboard and its discount queue. Leave empty to show it to all users.',
+      },
+    },
+  },
+  invoice: {
+    manageItems: {
+      privilege: {
+        _type: Type.String,
+        _default: 'Manage Cashier Bills',
+        _description:
+          'Privilege required for the Add items to bill and Finalize bill actions on the invoice page. Leave empty to show them to all users.',
+      },
+    },
+    requestDiscount: {
+      privilege: {
+        _type: Type.String,
+        _default: 'Manage Bill Discounts',
+        _description:
+          'Privilege required for the Request discount action on the invoice page. Leave empty to show it to all users.',
+      },
+    },
+    requestRefund: {
+      privilege: {
+        _type: Type.String,
+        _default: 'Request Bill Refunds',
+        _description:
+          'Privilege required for the Request refund action on the invoice page. Leave empty to show it to all users.',
+      },
+    },
+    deleteBill: {
+      privilege: {
+        _type: Type.String,
+        _default: 'Delete Cashier Bills',
+        _description:
+          'Privilege required for the Delete bill action on the invoice page. Leave empty to show it to all users.',
+      },
+    },
+    processRefund: {
+      privilege: {
+        _type: Type.String,
+        _default: 'Complete Bill Refunds',
+        _description:
+          'Privilege required for the Process refund (complete) action in the refunds table. Leave empty to show it to all users.',
+      },
+    },
+  },
+  waiverPage: {
+    privilege: {
+      _type: Type.String,
+      _default: 'Manage Bill Discounts',
+      _description: 'Privilege required to use the bill waiver page. Leave empty to allow all users.',
+    },
+  },
+  billableServicesLinks: {
+    adminLink: {
+      privilege: {
+        _type: Type.String,
+        _default: 'View Billable Services Admin',
+        _description:
+          'Privilege required to see the Billable services left-nav link. Leave empty to show it to all users.',
+      },
+    },
+    settingsMenu: {
+      privilege: {
+        _type: Type.String,
+        _default: 'View Billable Services Admin',
+        _description:
+          'Privilege required to see the Billing settings left-nav menu. Leave empty to show it to all users.',
+      },
+    },
+    reportsLink: {
+      privilege: {
+        _type: Type.String,
+        _default: 'View Billing Reports',
+        _description:
+          'Privilege required to see the Billing reports left-nav link. Leave empty to show it to all users.',
+      },
+    },
+    waiverLink: {
+      privilege: {
+        _type: Type.String,
+        _default: 'Manage Bill Discounts',
+        _description: 'Privilege required to see the Bill waiver left-nav link. Leave empty to show it to all users.',
+      },
+    },
+  },
   billingEpisodeMode: {
     _type: Type.String,
     _default: 'visit',
@@ -162,6 +270,29 @@ export interface BillingConfig {
   };
   billableServicesManagement: {
     privilege: string;
+  };
+  billingDashboard: {
+    privilege: string;
+  };
+  dashboardTabs: {
+    refundRequests: { privilege: string };
+    discountRequests: { privilege: string };
+  };
+  invoice: {
+    manageItems: { privilege: string };
+    requestDiscount: { privilege: string };
+    requestRefund: { privilege: string };
+    deleteBill: { privilege: string };
+    processRefund: { privilege: string };
+  };
+  waiverPage: {
+    privilege: string;
+  };
+  billableServicesLinks: {
+    adminLink: { privilege: string };
+    settingsMenu: { privilege: string };
+    reportsLink: { privilege: string };
+    waiverLink: { privilege: string };
   };
   billingEpisodeMode: 'visit' | 'none';
 }

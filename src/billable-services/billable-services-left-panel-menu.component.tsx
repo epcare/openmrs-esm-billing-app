@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { BrowserRouter, useLocation } from 'react-router-dom';
 import { SideNavMenu, SideNavMenuItem } from '@carbon/react';
 import { navigate, UserHasAccess } from '@openmrs/esm-framework';
+import { useBillingConfig } from '../shared/use-billing-config';
 
 export interface BillableServicesMenuConfig {
   title: string;
@@ -16,11 +17,17 @@ export interface BillableServicesMenuConfig {
 }
 
 function BillableServicesMenuExtension({ config }: { config: BillableServicesMenuConfig }) {
-  const { title, icon: Icon, items, privilege } = config;
+  const { title, icon: Icon, items } = config;
   const { t } = useTranslation();
   const location = useLocation();
   const spaBasePath = `${window.spaBase}/billable-services`;
   const currentPath = location.pathname.replace(spaBasePath, '');
+  // Privilege comes from deployment config (billableServicesLinks.settingsMenu);
+  // the factory-provided privilege is the legacy fallback.
+  const linksConfig = useBillingConfig().billableServicesLinks;
+  // An explicit empty string in config disables the gate entirely.
+  const privilege =
+    linksConfig?.settingsMenu?.privilege !== undefined ? linksConfig.settingsMenu.privilege : config.privilege;
 
   const handleNavigation = (path: string) => {
     navigate({ to: `${spaBasePath}/${path}` });
